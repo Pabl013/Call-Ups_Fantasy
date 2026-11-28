@@ -1,5 +1,7 @@
 import os
 import json
+import secrets
+import unicodedata
 import requests
 
 from dotenv import load_dotenv
@@ -317,27 +319,320 @@ def register_redirect():
 
 
 
-AVAILABLE_LEAGUES = [
-    {"id": "39", "name": "Premier League", "country": "England", "players_pool": "20 Clubs • All Premier League Squads"},
-    {"id": "140", "name": "La Liga", "country": "Spain", "players_pool": "20 Clubs • All La Liga Squads"},
-    {"id": "135", "name": "Serie A", "country": "Italy", "players_pool": "20 Clubs • All Serie A Squads"},
-    {"id": "78", "name": "Bundesliga", "country": "Germany", "players_pool": "18 Clubs • All Bundesliga Squads"},
-    {"id": "61", "name": "Ligue 1", "country": "France", "players_pool": "18 Clubs • All Ligue 1 Squads"},
-    {"id": "2", "name": "UEFA Champions League", "country": "Europe", "players_pool": "36 Clubs • European Elite Squads"},
-    {"id": "253", "name": "Major League Soccer (MLS)", "country": "USA / Canada", "players_pool": "29 Clubs • Eastern & Western Conferences"},
-    {"id": "262", "name": "Liga MX", "country": "Mexico", "players_pool": "18 Clubs • All Liga MX Squads"},
-    {"id": "88", "name": "Eredivisie", "country": "Netherlands", "players_pool": "18 Clubs • All Eredivisie Squads"},
-    {"id": "94", "name": "Primeira Liga", "country": "Portugal", "players_pool": "18 Clubs • All Primeira Liga Squads"},
+FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY = {
+    "Albania": 310,              # Superliga
+    "Algeria": 186,              # Ligue 1
+    "Andorra": 312,              # 1a Divisió
+    "Argentina": 128,            # Liga Profesional Argentina
+    "Armenia": 342,              # Premier League
+    "Australia": 188,            # A-League
+    "Austria": 218,              # Bundesliga
+    "Azerbaijan": 419,           # Premyer Liqa
+    "Belarus": 116,              # Premier League
+    "Belgium": 144,              # Jupiler Pro League
+    "Bhutan": 1031,              # Premier League
+    "Bolivia": 344,              # Primera División
+    "Bosnia": 315,               # Premijer Liga
+    "Brazil": 71,                # Serie A
+    "Bulgaria": 172,             # First League
+    "Cameroon": 411,             # Elite One
+    "Canada": 479,               # Canadian Premier League
+    "Chile": 265,                # Primera División
+    "China": 169,                # Super League
+    "Colombia": 239,             # Primera A
+    "Costa-Rica": 162,           # Primera División
+    "Croatia": 210,              # HNL
+    "Cyprus": 318,               # 1. Division
+    "Czech-Republic": 345,       # Czech Liga
+    "Denmark": 119,              # Superliga
+    "Ecuador": 242,              # Liga Pro
+    "Egypt": 233,                # Premier League
+    "El-Salvador": 370,          # Primera Division
+    "England": 39,               # Premier League
+    "Estonia": 329,              # Meistriliiga
+    "Faroe-Islands": 367,        # Meistaradeildin
+    "Finland": 244,              # Veikkausliiga
+    "France": 61,                # Ligue 1
+    "Georgia": 327,              # Erovnuli Liga
+    "Germany": 78,               # Bundesliga
+    "Ghana": 570,                # Premier League
+    "Greece": 197,               # Super League 1
+    "Guatemala": 339,            # Liga Nacional
+    "Hong-Kong": 380,            # Premier League
+    "Hungary": 271,              # NB I
+    "Iceland": 164,              # Úrvalsdeild
+    "India": 323,                # Indian Super League
+    "Indonesia": 274,            # Liga 1
+    "Iran": 290,                 # Persian Gulf Pro League
+    "Ireland": 357,              # Premier Division
+    "Israel": 383,               # Ligat Ha'al
+    "Italy": 135,                # Serie A
+    "Japan": 98,                 # J1 League
+    "Kazakhstan": 389,           # Premier League
+    "Kenya": 276,                # FKF Premier League
+    "Kosovo": 664,               # Superliga
+    "Kuwait": 330,               # Premier League
+    "Latvia": 365,               # Virsliga
+    "Lithuania": 362,            # A Lyga
+    "Macedonia": 371,            # First League
+    "Malaysia": 278,             # Super League
+    "Malta": 393,                # Premier League
+    "Mexico": 262,               # Liga MX
+    "Moldova": 394,              # Super Liga
+    "Mongolia": 764,             # Premier League
+    "Montenegro": 355,           # First League
+    "Morocco": 200,              # Botola Pro
+    "Netherlands": 88,           # Eredivisie
+    "New-Zealand": 955,          # National League - National
+    "Nicaragua": 396,            # Primera Division
+    "Northern-Ireland": 408,     # Premiership
+    "Norway": 103,               # Eliteserien
+    "Paraguay": 250,             # Division Profesional - Apertura
+    "Peru": 281,                 # Primera División
+    "Philippines": 765,          # PFL
+    "Poland": 106,               # Ekstraklasa
+    "Portugal": 94,              # Primeira Liga
+    "Qatar": 305,                # Stars League
+    "Romania": 283,              # Liga I
+    "Russia": 235,               # Premier League
+    "Saudi-Arabia": 307,         # Pro League
+    "Scotland": 179,             # Premiership
+    "Serbia": 286,               # Super Liga
+    "Singapore": 368,            # Premier League
+    "Slovakia": 332,             # Super Liga
+    "Slovenia": 373,             # 1. SNL
+    "South-Africa": 288,         # Premier Soccer League
+    "South-Korea": 292,          # K League 1
+    "Spain": 140,                # La Liga
+    "Sweden": 113,               # Allsvenskan
+    "Switzerland": 207,          # Super League
+    "Thailand": 296,             # Thai League 1
+    "Tunisia": 202,              # Ligue 1
+    "Turkey": 203,               # Süper Lig
+    "Turkmenistan": 636,         # Ýokary Liga
+    "USA": 253,                  # Major League Soccer
+    "Ukraine": 333,              # Premier League
+    "United-Arab-Emirates": 301, # Pro League
+    "Uruguay": 268,              # Primera División
+    "Uzbekistan": 369,           # Super League
+    "Venezuela": 299,            # Primera División
+    "Vietnam": 340,              # V.League 1
+    "Wales": 110,                # Premier League
+}
+
+MULTI_COUNTRY_NAMES = {"world", "europe", "africa", "asia", "north-america", "south-america", "oceania"}
+
+FALLBACK_FIRST_DIVISION_LEAGUES = [
+    {"id": "78", "name": "Bundesliga", "country": "Germany", "players_pool": "First Division • All Bundesliga Squads"},
+    {"id": "88", "name": "Eredivisie", "country": "Netherlands", "players_pool": "First Division • All Eredivisie Squads"},
+    {"id": "140", "name": "La Liga", "country": "Spain", "players_pool": "First Division • All La Liga Squads"},
+    {"id": "262", "name": "Liga MX", "country": "Mexico", "players_pool": "First Division • All Liga MX Squads"},
+    {"id": "61", "name": "Ligue 1", "country": "France", "players_pool": "First Division • All Ligue 1 Squads"},
+    {"id": "253", "name": "Major League Soccer", "country": "USA", "players_pool": "First Division • All Major League Soccer Squads"},
+    {"id": "39", "name": "Premier League", "country": "England", "players_pool": "First Division • All Premier League Squads"},
+    {"id": "94", "name": "Primeira Liga", "country": "Portugal", "players_pool": "First Division • All Primeira Liga Squads"},
+    {"id": "135", "name": "Serie A", "country": "Italy", "players_pool": "First Division • All Serie A Squads"},
 ]
+
+
+def _league_sort_key(league: dict) -> tuple[str, str]:
+    def _norm(val: str) -> str:
+        return unicodedata.normalize("NFKD", val or "").encode("ascii", "ignore").decode("ascii").lower()
+    return (_norm(league.get("name", "")), _norm(league.get("country", "")))
+
+
+def get_first_division_leagues() -> list[dict]:
+    cache_key = "leagues:first_division_single_country_v1"
+    cached_leagues = get_cached(cache_key)
+    if isinstance(cached_leagues, list) and cached_leagues:
+        return sorted(cached_leagues, key=_league_sort_key)
+
+    try:
+        response = requests.get(
+            f"{BASE_URL}/leagues",
+            headers=HEADERS,
+            params={"type": "league"},
+            timeout=15
+        )
+        response.raise_for_status()
+        raw_entries = response.json().get("response", [])
+    except requests.RequestException:
+        return sorted(FALLBACK_FIRST_DIVISION_LEAGUES, key=_league_sort_key)
+
+    by_country: dict[str, list[dict]] = {}
+    for entry in raw_entries:
+        league = entry.get("league") or {}
+        country = entry.get("country") or {}
+        country_name = (country.get("name") or "").strip()
+        country_code = country.get("code")
+
+        if (league.get("type") or "").lower() != "league":
+            continue
+        # Exclude multi-country / international competitions (e.g. World, Champions League)
+        if not country_name or not country_code or country_name.lower() in MULTI_COUNTRY_NAMES:
+            continue
+
+        by_country.setdefault(country_name, []).append(entry)
+
+    first_division_leagues = []
+    for country_name, entries in by_country.items():
+        chosen_entry = None
+        target_id = FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY.get(country_name)
+        if target_id is not None:
+            chosen_entry = next(
+                (e for e in entries if (e.get("league") or {}).get("id") == target_id),
+                None
+            )
+        if chosen_entry is None and len(entries) == 1:
+            chosen_entry = entries[0]
+        if chosen_entry is None and entries:
+            chosen_entry = min(entries, key=lambda e: (e.get("league") or {}).get("id", 999999))
+
+        if chosen_entry is not None:
+            l_info = chosen_entry.get("league") or {}
+            l_name = (l_info.get("name") or "").strip()
+            l_id = str(l_info.get("id"))
+            first_division_leagues.append({
+                "id": l_id,
+                "name": l_name,
+                "country": country_name,
+                "players_pool": f"First Division • All {l_name} Squads"
+            })
+
+    if not first_division_leagues:
+        return sorted(FALLBACK_FIRST_DIVISION_LEAGUES, key=_league_sort_key)
+
+    first_division_leagues.sort(key=_league_sort_key)
+    set_cached(cache_key, first_division_leagues)
+    return first_division_leagues
+
+
+LEAGUES_FILE = "leagues.json"
+
+
+def load_leagues() -> dict:
+    if not os.path.exists(LEAGUES_FILE):
+        return {}
+    try:
+        with open(LEAGUES_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def save_leagues(leagues_data: dict) -> None:
+    with open(LEAGUES_FILE, "w", encoding="utf-8") as f:
+        json.dump(leagues_data, f, indent=2)
+
+
+def generate_league_code(existing_codes=()) -> str:
+    while True:
+        code = "".join(secrets.choice("0123456789") for _ in range(6))
+        if code not in existing_codes:
+            return code
+
+
+def get_user_leagues(user) -> list[dict]:
+    if not user or not getattr(user, "is_authenticated", False):
+        return []
+
+    all_leagues = load_leagues()
+
+    # 1. Fetch all leagues for this user from the SQLAlchemy database
+    db_leagues = (
+        League.query.filter_by(creator_id=user.id)
+        .order_by(League.id.desc())
+        .all()
+    )
+
+    # Collect existing codes from DB leagues
+    existing_db_codes = set()
+    for dbl in db_leagues:
+        if dbl.name and dbl.name.startswith("League #"):
+            existing_db_codes.add(dbl.name.replace("League #", "").strip())
+
+    # 2. Backfill any leagues present in leagues.json for this user that aren't in the DB yet
+    backfilled = False
+    json_updated = False
+    for code, data in list(all_leagues.items()):
+        if not isinstance(data, dict):
+            continue
+        if data.get("creator_id") == user.id or data.get("creator_username") == user.username:
+            if data.get("creator_id") != user.id:
+                data["creator_id"] = user.id
+                json_updated = True
+            league_code = str(data.get("code") or code)
+            if league_code not in existing_db_codes:
+                bot_count = int(data.get("bot_count", 7))
+                leagues_list = data.get("leagues", [])
+                new_db_league = League(
+                    name=f"League #{league_code}",
+                    number_of_bots=bot_count,
+                    football_leagues=leagues_list,
+                    creator_id=user.id,
+                )
+                db.session.add(new_db_league)
+                existing_db_codes.add(league_code)
+                backfilled = True
+
+    if backfilled:
+        db.session.commit()
+        db_leagues = (
+            League.query.filter_by(creator_id=user.id)
+            .order_by(League.id.desc())
+            .all()
+        )
+
+    user_leagues = []
+    for dbl in db_leagues:
+        if dbl.name and dbl.name.startswith("League #"):
+            code = dbl.name.replace("League #", "").strip()
+        else:
+            code = str(dbl.id)
+
+        config = {
+            "id": dbl.id,
+            "code": code,
+            "name": dbl.name,
+            "creator_id": user.id,
+            "creator_username": user.username,
+            "bot_count": dbl.number_of_bots,
+            "leagues": dbl.football_leagues or [],
+        }
+        user_leagues.append(config)
+
+        if code not in all_leagues:
+            all_leagues[code] = config
+            json_updated = True
+
+    if json_updated:
+        save_leagues(all_leagues)
+
+    return user_leagues
+
+
+@app.route('/leagues/select/<league_code>', methods=['POST'])
+@auth_required()
+def select_league(league_code):
+    user_leagues = get_user_leagues(current_user)
+    chosen = next((lg for lg in user_leagues if str(lg["code"]) == str(league_code)), None)
+    if chosen:
+        session["active_league_code"] = chosen["code"]
+        session["league_config"] = chosen
+        flash(f"Switched active league to League #{chosen['code']}.", "info")
+    else:
+        flash("Could not find that league under your account.", "error")
+    return redirect(url_for('index'))
 
 
 @app.route('/new-league', methods=['GET', 'POST'])
 @auth_required()
 def new_league():
-    league_lookup = {league["id"]: league for league in AVAILABLE_LEAGUES}
-    existing_config = session.get("league_config", {})
-    bot_count = existing_config.get("bot_count", 7)
-    selected_league_ids = [str(l["id"]) for l in existing_config.get("leagues", [])] or ["39"]
+    available_leagues = get_first_division_leagues()
+    league_lookup = {league["id"]: league for league in available_leagues}
+    bot_count = 7
+    selected_league_ids = ["39"] if "39" in league_lookup else [available_leagues[0]["id"]]
 
 
     if request.method == 'POST':
@@ -373,27 +668,49 @@ def new_league():
                 flash(err, 'error')
             return render_template(
                 'newLeague.html',
-                available_leagues=AVAILABLE_LEAGUES,
+                available_leagues=available_leagues,
                 bot_count=bot_count,
                 selected_league_ids=selected_league_ids
             )
 
         selected_leagues = [league_lookup[lid] for lid in valid_selected_ids]
-        session['league_config'] = {
+        all_leagues = load_leagues()
+        league_code = generate_league_code(all_leagues.keys())
+
+        db_league = League(
+            name=f"League #{league_code}",
+            number_of_bots=bot_count,
+            football_leagues=selected_leagues,
+            creator_id=current_user.id
+        )
+        db.session.add(db_league)
+        db.session.commit()
+
+        league_settings = {
+            'id': db_league.id,
+            'code': league_code,
+            'name': db_league.name,
+            'creator_id': current_user.id,
+            'creator_username': current_user.username,
             'bot_count': bot_count,
             'leagues': selected_leagues
         }
+        all_leagues[league_code] = league_settings
+        save_leagues(all_leagues)
+
+        session['active_league_code'] = league_code
+        session['league_config'] = league_settings
         league_names = ", ".join(f"{l['name']} ({l['country']})" for l in selected_leagues)
         bot_label = "bot" if bot_count == 1 else "bots"
         flash(
-            f"League created with {bot_count} {bot_label} ({bot_count + 1} total teams) and active player pools from: {league_names}.",
+            f"League #{league_code} created with {bot_count} {bot_label} ({bot_count + 1} total teams) and active player pools from: {league_names}.",
             'info'
         )
         return redirect(url_for('index'))
 
     return render_template(
         'newLeague.html',
-        available_leagues=AVAILABLE_LEAGUES,
+        available_leagues=available_leagues,
         bot_count=bot_count,
         selected_league_ids=selected_league_ids
     )
@@ -416,6 +733,15 @@ def api_player_search():
 @app.route('/home', methods=['GET', 'POST'])
 @auth_required()
 def index():
+    user_leagues = get_user_leagues(current_user)
+    active_code = session.get("active_league_code")
+    active_league = next(
+        (lg for lg in user_leagues if str(lg["code"]) == str(active_code)),
+        user_leagues[0] if user_leagues else None
+    )
+    if active_league:
+        session["active_league_code"] = active_league["code"]
+        session["league_config"] = active_league
 
     search_query = (request.values.get('q') or request.values.get('player_name') or '').strip()
     players = []
@@ -433,7 +759,9 @@ def index():
         'home.html',
         players=players,
         search_query=search_query,
-        search_error=search_error
+        search_error=search_error,
+        user_leagues=user_leagues,
+        user_league=active_league
     )
 
 # API JSON cache
@@ -516,12 +844,12 @@ def playerRequestByID(id: str):
     target_id = int(clean_id)
     cache_key = f"id:{target_id}"
 
-    # 1. Check direct ID cache entry first
+    # Check direct ID cache entry first
     cached_player = get_cached(cache_key)
     if cached_player is not None:
         return cached_player
 
-    # 2. Check existing player_profiles search cache to avoid unnecessary API calls
+    # Check existing player_profiles search cache to avoid unnecessary API calls
     cache = cache_load()
     for key, value in cache.items():
         if key.startswith("player_profiles:") and isinstance(value, list):
@@ -530,7 +858,7 @@ def playerRequestByID(id: str):
                     set_cached(cache_key, player)
                     return player
 
-    # 3. Query API-Football /players/profiles by player ID
+    # Query API-Football /players/profiles by player ID
     response = requests.get(
         f"{BASE_URL}/players/profiles",
         headers=HEADERS,

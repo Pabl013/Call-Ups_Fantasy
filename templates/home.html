@@ -82,18 +82,60 @@
                     </div>
                 </div>
 
-                <!-- Fast Actions Card -->
+                <!-- Active League / My Leagues Card -->
                 <div class="bento-card">
                     <div>
-                        <span style="display: inline-block; padding: 4px 10px; background: rgba(52, 199, 89, 0.15); color: #34c759; border-radius: 8px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;">
-                            Roster
-                        </span>
-                        <h3>Season 2026/27</h3>
-                        <p style="margin-top: 0.5rem;">Manage your lineup and review live game performance.</p>
+                        <div class="flex justify-between items-center" style="margin-bottom: 1rem;">
+                            <span style="display: inline-block; padding: 4px 10px; background: rgba(52, 199, 89, 0.15); color: #34c759; border-radius: 8px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">
+                                {% if user_league %}Active League • #{{ user_league.code }}{% else %}My Leagues{% endif %}
+                            </span>
+                            {% if user_leagues %}
+                                <span style="font-size: 0.78rem; color: var(--apple-muted); font-weight: 500;">
+                                    {{ user_leagues|length }} {{ 'League' if user_leagues|length == 1 else 'Leagues' }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        {% if user_league %}
+                            <h3>{{ user_league.name or ('League #' ~ user_league.code) }}</h3>
+                            <p style="margin-top: 0.5rem;">
+                                <strong>{{ user_league.bot_count }}</strong> AI {{ 'Bot' if user_league.bot_count == 1 else 'Bots' }} ({{ user_league.bot_count + 1 }} Total Teams)
+                            </p>
+                            <div style="margin-top: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                                {% for lg in user_league.leagues %}
+                                    <span style="display: inline-block; padding: 4px 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 9999px; font-size: 0.78rem; color: #f5f5f7;">
+                                        {{ lg.name }} ({{ lg.country }})
+                                    </span>
+                                {% endfor %}
+                            </div>
+
+                            {% if user_leagues|length > 1 %}
+                                <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+                                    <span style="display: block; font-size: 0.75rem; color: var(--apple-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 0.6rem;">
+                                        Switch League
+                                    </span>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                                        {% for lg_item in user_leagues %}
+                                            <form action="{{ url_for('select_league', league_code=lg_item.code) }}" method="POST" style="display: inline;">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button
+                                                    type="submit"
+                                                    style="padding: 6px 12px; border-radius: 9999px; font-size: 0.78rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s ease; {% if lg_item.code == user_league.code %}background: rgba(52, 199, 89, 0.2); border: 1px solid rgba(52, 199, 89, 0.55); color: #5ef27e;{% else %}background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #e5e5ea;{% endif %}"
+                                                >
+                                                    #{{ lg_item.code }} ({{ lg_item.bot_count + 1 }} Teams)
+                                                </button>
+                                            </form>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <h3>No Leagues Yet</h3>
+                            <p style="margin-top: 0.5rem;">You haven't created a league yet. Set up your AI bots and player pools to begin.</p>
+                        {% endif %}
                     </div>
-                    <div style="margin-top: 2rem;">
-                        <a href="{{ url_for('landingPage') }}" class="btn-ultra" style="padding: 14px 32px; font-size: 0.95rem;">
-                            Explore Home
+                    <div style="margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.75rem;">
+                        <a href="{{ url_for('new_league') }}" class="btn-ultra" style="padding: 14px 28px; font-size: 0.95rem;">
+                            + Create New League
                         </a>
                     </div>
                 </div>
