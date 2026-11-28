@@ -313,28 +313,36 @@ body {
     color: var(--apple-blue);
 }
 
-.tag-green {
-    background: rgba(48, 209, 88, 0.15);
-    color: #30d158;
-}
-
-.config-pill {
+.info-summary-pill {
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    padding: 4px 11px;
-    border-radius: 9999px;
-    font-size: 0.76rem;
-    font-weight: 600;
-    background: rgba(41, 151, 255, 0.14);
-    border: 1px solid rgba(41, 151, 255, 0.35);
+    justify-content: center;
+    min-width: 112px;
+    padding: 0.75rem 1.1rem;
+    border-radius: 16px;
+    background: rgba(41, 151, 255, 0.16);
+    border: 1px solid rgba(41, 151, 255, 0.4);
     color: #70b8ff;
-    margin-bottom: 0.85rem;
+    text-align: center;
+    gap: 0.2rem;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
 }
 
-.config-pill-green {
-    background: rgba(48, 209, 88, 0.14);
-    border-color: rgba(48, 209, 88, 0.35);
-    color: #5ef27e;
+.info-summary-pill-number {
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1.05;
+    color: #ffffff;
+    letter-spacing: -0.03em;
+}
+
+.info-summary-pill-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #70b8ff;
 }
 
 .form-field-label {
@@ -723,18 +731,24 @@ body {
 @media (min-width: 768px) {
     .unified-card-header {
         flex-direction: row;
-        align-items: flex-start;
+        align-items: center;
+    }
+
+    .unified-header-badges {
+        justify-content: flex-end;
     }
 }
 
 .unified-header-badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
+    gap: 0.75rem;
+    align-items: stretch;
+    justify-content: center;
+    flex-shrink: 0;
 }
 
-.unified-header-badges .config-pill {
+.unified-header-badges .info-summary-pill {
     margin-bottom: 0;
 }
 

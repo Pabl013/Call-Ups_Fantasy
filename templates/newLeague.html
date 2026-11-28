@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Creating a League — Call-Ups Fantasy</title>
+    <title>Creating a League - Call-Ups Fantasy</title>
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,6 +30,7 @@
         </div>
     </nav>
 
+<!-- Page -->
     <div class="dashboard-wrapper">
         <div class="container container-sm">
 
@@ -70,19 +71,21 @@
                             <p>Configure your AI bot opponents and choose which leagues and player pools are in play.</p>
                         </div>
                         <div class="unified-header-badges">
-                            <span id="totalTeamsBadge" class="config-pill">
-                                {{ (bot_count or 7) + 1 }} Total Teams
-                            </span>
-                            <span id="selectedLeaguesCountBadge" class="config-pill config-pill-green">
-                                {{ (selected_league_ids | length) if selected_league_ids else 1 }} In Play
-                            </span>
+                            <div id="totalTeamsBadge" class="info-summary-pill">
+                                <span id="totalTeamsNumber" class="info-summary-pill-number">{{ (bot_count or 7) + 1 }}</span>
+                                <span class="info-summary-pill-label">Total Teams</span>
+                            </div>
+                            <div id="selectedLeaguesCountBadge" class="info-summary-pill">
+                                <span id="selectedLeaguesNumber" class="info-summary-pill-number">{{ (selected_league_ids | length) if selected_league_ids else 1 }}</span>
+                                <span id="selectedLeaguesLabel" class="info-summary-pill-label">{{ 'League In Play' if ((selected_league_ids | length) if selected_league_ids else 1) == 1 else 'Leagues In Play' }}</span>
+                            </div>
                         </div>
                     </div>
 
                     <div class="unified-card-grid">
                         <!-- Section 1: Bot Count (1 to 15) -->
                         <div class="unified-section">
-                            <h4 class="unified-section-title">1. How Many Bots?</h4>
+                            <h4 class="unified-section-title">How Many Bots?</h4>
                             <p class="unified-section-desc">Choose between 1 and 15 AI-controlled clubs to compete against.</p>
 
                             <div class="bot-selector-box">
@@ -132,7 +135,7 @@
 
                         <!-- Section 2: Leagues & Player Pools Dropdown -->
                         <div class="unified-section">
-                            <h4 class="unified-section-title">2. Leagues &amp; Players in Play</h4>
+                            <h4 class="unified-section-title">Leagues &amp; Players in Play</h4>
                             <p class="unified-section-desc">Select which leagues and their registered player squads will be eligible.</p>
 
                             <div class="league-selector-box">
@@ -218,7 +221,7 @@
             const botDecBtn = document.getElementById('botDecrementBtn');
             const botIncBtn = document.getElementById('botIncrementBtn');
             const botCountSummaryText = document.getElementById('botCountSummaryText');
-            const totalTeamsBadge = document.getElementById('totalTeamsBadge');
+            const totalTeamsNumber = document.getElementById('totalTeamsNumber');
 
             const leagueDropdown = document.getElementById('leagueDropdown');
             const addLeagueBtn = document.getElementById('addLeagueBtn');
@@ -227,7 +230,8 @@
             const clearLeaguesBtn = document.getElementById('clearLeaguesBtn');
             const selectedLeaguesList = document.getElementById('selectedLeaguesList');
             const hiddenLeagueInputs = document.getElementById('hiddenLeagueInputs');
-            const selectedLeaguesCountBadge = document.getElementById('selectedLeaguesCountBadge');
+            const selectedLeaguesNumber = document.getElementById('selectedLeaguesNumber');
+            const selectedLeaguesLabel = document.getElementById('selectedLeaguesLabel');
             const finalConfigSummary = document.getElementById('finalConfigSummary');
             const createLeagueForm = document.getElementById('createLeagueForm');
 
@@ -242,7 +246,7 @@
                 botInput.value = count;
                 botRange.value = count;
                 botCountSummaryText.textContent = count;
-                totalTeamsBadge.textContent = `${count + 1} Total Teams`;
+                totalTeamsNumber.textContent = count + 1;
                 botDecBtn.disabled = count <= 1;
                 botIncBtn.disabled = count >= 15;
                 updateFinalSummary();
@@ -263,7 +267,8 @@
                 });
 
                 const count = selectedIds.size;
-                selectedLeaguesCountBadge.textContent = `${count} ${count === 1 ? 'League' : 'Leagues'} In Play`;
+                selectedLeaguesNumber.textContent = count;
+                selectedLeaguesLabel.textContent = count === 1 ? 'League In Play' : 'Leagues In Play';
 
                 hiddenLeagueInputs.innerHTML = Array.from(selectedIds)
                     .map(id => `<input type="hidden" name="leagues" value="${id}">`)
