@@ -8,204 +8,408 @@
 
     <title>My Leagues | Call-Ups Fantasy</title>
 
-   <link rel="stylesheet"
-      href="{{ url_for('static', filename='css/league.css') }}">
+    <!-- Google Fonts -->
 
-<link rel="stylesheet"
-      href="{{ url_for('static', filename='css/common.css') }}">
-      
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+          rel="stylesheet">
+
+    <!-- Stylesheets -->
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/home.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/league.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/common.css') }}">
 
 </head>
 
-<body>
+<body class="league-page">
 
-    <header>
+    <!-- Navigation -->
 
-        <h1>Call-Ups Fantasy</h1>
+    <nav class="navbar" id="navbar">
 
-        <nav>
-            <a href="{{ url_for('index') }}">Dashboard</a>
-            <a href="{{ url_for('my_team') }}">My Team</a>
-            <a href="{{ url_for('league_dashboard') }}">League</a>
-            <a href="{{ url_for('new_league') }}">Create League</a>
-        </nav>
+        <div class="glass">
 
-    </header>
+            <div class="container container-sm flex justify-between items-center">
 
-    <main>
+                <a href="{{ url_for('index') }}" class="nav-logo">
+                    CallUps Fantasy
+                </a>
 
-        <div class="page-heading">
+                <div class="nav-links">
 
-            <div>
-                <h1>My Leagues</h1>
-                <p>View and manage your fantasy football leagues.</p>
+                    <a href="{{ url_for('index') }}" class="nav-link">
+                        Dashboard
+                    </a>
+
+                    <a href="{{ url_for('my_team') }}" class="nav-link">
+                        My Team
+                    </a>
+
+                    <a href="{{ url_for('index') }}#scouting-hub"
+                       class="nav-link">
+                        Players
+                    </a>
+
+                    <a href="{{ url_for('league_dashboard') }}"
+                       class="nav-link active"
+                       aria-current="page">
+                        League
+                    </a>
+
+                </div>
+
+                <div class="flex items-center gap-4">
+
+                    <span class="nav-username">
+                        @{{ current_user.username }}
+                    </span>
+
+                    <a href="{{ url_for('security.logout') }}"
+                       class="nav-link logout-link">
+                        Log out
+                    </a>
+
+                </div>
+
             </div>
-
-            <a href="{{ url_for('new_league') }}" class="create-btn">
-                + Create League
-            </a>
 
         </div>
 
-        {% if leagues %}
+    </nav>
 
-            <div class="leagues-container">
+    <!-- Main content -->
 
-                {% for league in leagues %}
+    <main class="dashboard-wrapper">
 
-                    <article class="league-card">
+        <div class="container container-sm">
 
-                        <h2>{{ league.name }}</h2>
+            <!-- Page heading -->
 
-                        <!-- League information -->
+            <div class="dashboard-hero text-center">
 
-                        <div class="league-stats">
+                <span class="card-tag tag-green">
+                    League Management
+                </span>
 
-                            <div class="stat">
-                                <h3>Total Teams</h3>
-                                <p>{{ league.teams | length }}</p>
-                            </div>
+                <h1 class="hero-title">
+                    My Leagues.
+                </h1>
 
-                            <div class="stat">
-                                <h3>Configured Bots</h3>
-                                <p>{{ league.number_of_bots }}</p>
-                            </div>
+                <p class="league-page-subtitle">
+                    Manage your fantasy leagues, discover your opponents
+                    and prepare for the season.
+                </p>
 
-                            <div class="stat">
-                                <h3>Football Leagues</h3>
-                                <p>{{ league.football_leagues | length }}</p>
-                            </div>
-
-                        </div>
-
-                        <!-- Selected football leagues -->
-
-                        <section class="football-leagues">
-
-                            <h3>Selected Football Leagues</h3>
-
-                            <div class="league-tags">
-
-                                {% for football_league in league.football_leagues %}
-
-                                    <span class="league-tag">
-
-                                        {% if football_league is mapping %}
-                                            {{ football_league.name }}
-                                        {% else %}
-                                            {{ football_league }}
-                                        {% endif %}
-
-                                    </span>
-
-                                {% endfor %}
-
-                            </div>
-
-                        </section>
-
-                        <!-- Participating teams -->
-
-                        <section class="participating-teams">
-
-                            <h3>Participating Teams</h3>
-
-                            {% if league.teams %}
-
-                                <table>
-
-                                    <thead>
-                                        <tr>
-                                            <th>Team Name</th>
-                                            <th>Type</th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody>
-
-                                        {% for team in league.teams %}
-
-                                            <tr>
-
-                                                <td>{{ team.name }}</td>
-
-                                                <td>
-
-                                                    {% if team.is_bot %}
-
-                                                        <span class="bot-badge">
-                                                            Bot
-                                                        </span>
-
-                                                    {% else %}
-
-                                                        <span class="human-badge">
-                                                            Human
-                                                        </span>
-
-                                                    {% endif %}
-
-                                                </td>
-
-                                            </tr>
-
-                                        {% endfor %}
-
-                                    </tbody>
-
-                                </table>
-
-                            {% else %}
-
-                                <p>No teams have been created for this league yet.</p>
-
-                            {% endif %}
-
-                        </section>
-
-                        <!-- Future standings section -->
-
-                        <section class="standings-section">
-
-                            <h3>League Standings</h3>
-
-                            <p>Standings will be available once the scoring system is active.</p>
-
-                        </section>
-
-                    </article>
-
-                {% endfor %}
-
-            </div>
-
-        {% else %}
-
-            <div class="empty-state">
-
-                <h2>No leagues yet</h2>
-
-                <p>Create your first fantasy football league.</p>
-
-                <a href="{{ url_for('new_league') }}" class="create-btn">
-                    Create League
+                <a href="{{ url_for('new_league') }}" class="btn-ultra">
+                    + Create League
                 </a>
 
             </div>
 
-        {% endif %}
+            {% if leagues %}
+
+                <!-- League overview -->
+
+                <div class="leagues-overview">
+
+                    <h2>Your Leagues</h2>
+
+                    <span class="league-count">
+                        {{ leagues | length }}
+                        {{ 'League' if leagues | length == 1 else 'Leagues' }}
+                    </span>
+
+                </div>
+
+                <div class="leagues-container">
+
+                    {% for league in leagues %}
+
+                        <article class="league-card">
+
+                            <!-- League identity -->
+
+                            <div class="league-card-header">
+
+                                <div class="league-avatar">
+                                    {{ league.name[:2] | upper }}
+                                </div>
+
+                                <div class="league-identity">
+
+                                    <span class="card-tag tag-blue">
+                                        Fantasy League
+                                    </span>
+
+                                    <h2>{{ league.name }}</h2>
+
+                                    <p>League Overview</p>
+
+                                </div>
+
+                            </div>
+
+                            <!-- League statistics -->
+
+                            <div class="league-stats">
+
+                                <div class="stat">
+
+                                    <span>Total Teams</span>
+
+                                    <strong>
+                                        {{ league.teams | length }}
+                                    </strong>
+
+                                </div>
+
+                                <div class="stat">
+
+                                    <span>Configured Bots</span>
+
+                                    <strong>
+                                        {{ league.number_of_bots }}
+                                    </strong>
+
+                                </div>
+
+                                <div class="stat">
+
+                                    <span>Football Leagues</span>
+
+                                    <strong>
+                                        {{ league.football_leagues | length }}
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                            <!-- Selected football leagues -->
+
+                            <section class="football-leagues">
+
+                                <h3>Selected Football Leagues</h3>
+
+                                <div class="league-tags">
+
+                                    {% for football_league in league.football_leagues %}
+
+                                        <span class="league-tag">
+
+                                            {% if football_league is mapping %}
+
+                                                {{ football_league.name }}
+
+                                            {% else %}
+
+                                                {{ football_league }}
+
+                                            {% endif %}
+
+                                        </span>
+
+                                    {% endfor %}
+
+                                </div>
+
+                            </section>
+
+                            <!-- Participating teams -->
+
+                            <section class="participating-teams">
+
+                                <div class="section-heading">
+
+                                    <h3>Participating Teams</h3>
+
+                                    <span class="participant-count">
+                                        {{ league.teams | length }}
+                                    </span>
+
+                                </div>
+
+                                {% if league.teams %}
+
+                                    <div class="teams-table-wrapper">
+
+                                        <table class="teams-table">
+
+                                            <thead>
+
+                                                <tr>
+                                                    <th scope="col">Team Name</th>
+                                                    <th scope="col">Type</th>
+                                                </tr>
+
+                                            </thead>
+
+                                            <tbody>
+
+                                                {% for team in league.teams %}
+
+                                                    <tr>
+
+                                                        <td>
+
+                                                            <div class="team-cell">
+
+                                                                <div class="mini-team-avatar"
+                                                                     style="--team-logo-color: {{ team.logo_color }};">
+
+                                                                    {{ team.name[:2] | upper }}
+
+                                                                </div>
+
+                                                                <div class="team-details">
+
+                                                                    <span class="team-name">
+                                                                        {{ team.name }}
+                                                                    </span>
+
+                                                                    {% if not team.is_bot and team.user_id == current_user.id %}
+
+                                                                        <span class="your-team-label">
+                                                                            Your Team
+                                                                        </span>
+
+                                                                    {% endif %}
+
+                                                                </div>
+
+                                                            </div>
+
+                                                        </td>
+
+                                                        <td>
+
+                                                            {% if team.is_bot %}
+
+                                                                <span class="bot-badge">
+                                                                    Bot
+                                                                </span>
+
+                                                            {% else %}
+
+                                                                <span class="human-badge">
+                                                                    Human
+                                                                </span>
+
+                                                            {% endif %}
+
+                                                        </td>
+
+                                                    </tr>
+
+                                                {% endfor %}
+
+                                            </tbody>
+
+                                        </table>
+
+                                    </div>
+
+                                {% else %}
+
+                                    <div class="no-teams-message">
+
+                                        <p>
+                                            No teams have been created
+                                            for this league yet.
+                                        </p>
+
+                                    </div>
+
+                                {% endif %}
+
+                            </section>
+
+                            <!-- League standings -->
+
+                            <section class="standings-section">
+
+                                <div class="section-heading">
+
+                                    <h3>League Standings</h3>
+
+                                    <span class="card-tag tag-purple">
+                                        Coming Soon
+                                    </span>
+
+                                </div>
+
+                                <p>
+                                    Standings will be available once
+                                    the scoring system is active.
+                                </p>
+
+                            </section>
+
+                            <!-- My Team link -->
+
+                            <a href="{{ url_for('my_team') }}"
+                               class="manage-team-link">
+
+                                Manage My Teams &rarr;
+
+                            </a>
+
+                        </article>
+
+                    {% endfor %}
+
+                </div>
+
+            {% else %}
+
+                <!-- Empty state -->
+
+                <div class="empty-state">
+
+                    <h2>No leagues yet</h2>
+
+                    <p>
+                        Create your first fantasy football league
+                        and start building your team.
+                    </p>
+
+                    <a href="{{ url_for('new_league') }}"
+                       class="btn-ultra">
+
+                        Create League
+
+                    </a>
+
+                </div>
+
+            {% endif %}
+
+        </div>
 
     </main>
 
-    <footer>
+    <!-- Footer -->
 
-    <p>&copy; 2026 Call-Ups Fantasy</p>
+    <footer class="league-footer">
 
-    <a href="{{ url_for('privacy_policy') }}" class="privacy-link">
-        Privacy Policy
-    </a>
+        <p>&copy; 2026 Call-Ups Fantasy</p>
 
-</footer>
+        <a href="{{ url_for('privacy_policy') }}"
+           class="privacy-link">
+
+            Privacy Policy
+
+        </a>
+
+    </footer>
 
 </body>
 
