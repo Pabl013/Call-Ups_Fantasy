@@ -817,4 +817,205 @@ body {
     flex-shrink: 0;
 }
 
+/* League Identity & Team Naming Sections */
+.league-identity-section {
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.league-identity-box {
+    margin-top: 1.15rem;
+}
+
+.league-text-input {
+    width: 100%;
+    height: 48px;
+    padding: 0 1rem;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 500;
+    outline: none;
+    transition: all 0.25s var(--ease-apple);
+}
+
+.league-text-input::placeholder {
+    color: rgba(134, 134, 139, 0.85);
+    font-weight: 400;
+}
+
+.league-text-input:focus {
+    border-color: var(--apple-blue);
+    background: rgba(255, 255, 255, 0.09);
+    box-shadow: 0 0 0 4px rgba(41, 151, 255, 0.22);
+}
+
+.teams-naming-section {
+    padding-top: 1.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.teams-section-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    justify-content: space-between;
+}
+
+@media (min-width: 768px) {
+    .teams-section-header {
+        flex-direction: row;
+        align-items: center;
+    }
+}
+
+.teams-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.preset-chip-accent {
+    border-color: rgba(41, 151, 255, 0.45);
+    background: rgba(41, 151, 255, 0.15);
+    color: #70b8ff;
+    font-weight: 600;
+}
+
+.preset-chip-accent:hover {
+    background: rgba(41, 151, 255, 0.28);
+    color: #ffffff;
+}
+
+.user-team-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.15rem 1.25rem;
+    border-radius: 20px;
+    background: rgba(52, 199, 89, 0.08);
+    border: 1px solid rgba(52, 199, 89, 0.35);
+}
+
+@media (min-width: 640px) {
+    .user-team-card {
+        flex-direction: row;
+        align-items: center;
+        gap: 1.25rem;
+    }
+}
+
+.team-badge-col {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 170px;
+    flex-shrink: 0;
+}
+
+.team-input-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.team-slot-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+}
+
+.team-slot-you {
+    background: rgba(52, 199, 89, 0.22);
+    border: 1px solid rgba(52, 199, 89, 0.55);
+    color: #5ef27e;
+}
+
+.team-slot-bot {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: rgba(41, 151, 255, 0.16);
+    border: 1px solid rgba(41, 151, 255, 0.38);
+    color: #70b8ff;
+    font-size: 0.75rem;
+}
+
+.team-slot-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.team-slot-role {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.team-slot-manager {
+    font-size: 0.76rem;
+    color: var(--apple-muted);
+}
+
+.bot-teams-Header-row {
+    margin-top: 0.35rem;
+}
+
+.bot-teams-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.bot-team-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.95rem 1.25rem;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+@media (min-width: 640px) {
+    .bot-team-card {
+        flex-direction: row;
+        align-items: center;
+        gap: 1.25rem;
+    }
+}
+
+.bot-team-card:focus-within {
+    border-color: rgba(41, 151, 255, 0.5);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.bot-team-label {
+    cursor: pointer;
+}
+
+.bot-team-card .league-text-input {
+    height: 44px;
+    font-size: 0.92rem;
+    border-radius: 14px;
+}
+
+
+
 

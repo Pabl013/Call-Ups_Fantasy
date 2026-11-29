@@ -97,15 +97,37 @@
                         </div>
                         {% if user_league %}
                             <h3>{{ user_league.name or ('League #' ~ user_league.code) }}</h3>
-                            <p style="margin-top: 0.5rem;">
-                                <strong>{{ user_league.bot_count }}</strong> AI {{ 'Bot' if user_league.bot_count == 1 else 'Bots' }} ({{ user_league.bot_count + 1 }} Total Teams)
+                            <p style="margin-top: 0.35rem; font-size: 0.95rem;">
+                                Your Club: <strong style="color: #5ef27e;">{{ user_league.user_team_name or (current_user.username ~ ' FC') }}</strong>
+                                &bull; <strong>{{ user_league.bot_count }}</strong> AI {{ 'Bot' if user_league.bot_count == 1 else 'Bots' }} ({{ user_league.bot_count + 1 }} Total Teams)
                             </p>
-                            <div style="margin-top: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.4rem;">
-                                {% for lg in user_league.leagues %}
-                                    <span style="display: inline-block; padding: 4px 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 9999px; font-size: 0.78rem; color: #f5f5f7;">
-                                        {{ lg.name }} ({{ lg.country }})
+
+                            {% if user_league.teams %}
+                                <div style="margin-top: 0.9rem;">
+                                    <span style="display: block; font-size: 0.72rem; color: var(--apple-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 0.45rem;">
+                                        League Clubs ({{ user_league.teams|length }})
                                     </span>
-                                {% endfor %}
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">
+                                        {% for tm in user_league.teams %}
+                                            <span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 4px 10px; border-radius: 9999px; font-size: 0.76rem; font-weight: 600; {% if tm.is_user %}background: rgba(52, 199, 89, 0.16); border: 1px solid rgba(52, 199, 89, 0.48); color: #5ef27e;{% else %}background: rgba(41, 151, 255, 0.12); border: 1px solid rgba(41, 151, 255, 0.3); color: #d1e6ff;{% endif %}">
+                                                {% if tm.is_user %}YOU &bull; {{ tm.name }}{% else %}{{ tm.name }}{% endif %}
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <div style="margin-top: 0.85rem;">
+                                <span style="display: block; font-size: 0.72rem; color: var(--apple-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 0.45rem;">
+                                    Eligible Leagues
+                                </span>
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                                    {% for lg in user_league.leagues %}
+                                        <span style="display: inline-block; padding: 4px 10px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 9999px; font-size: 0.78rem; color: #f5f5f7;">
+                                            {{ lg.name }} ({{ lg.country }})
+                                        </span>
+                                    {% endfor %}
+                                </div>
                             </div>
 
                             {% if user_leagues|length > 1 %}
@@ -121,7 +143,7 @@
                                                     type="submit"
                                                     style="padding: 6px 12px; border-radius: 9999px; font-size: 0.78rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s ease; {% if lg_item.code == user_league.code %}background: rgba(52, 199, 89, 0.2); border: 1px solid rgba(52, 199, 89, 0.55); color: #5ef27e;{% else %}background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #e5e5ea;{% endif %}"
                                                 >
-                                                    #{{ lg_item.code }} ({{ lg_item.bot_count + 1 }} Teams)
+                                                    {{ lg_item.name or ('League #' ~ lg_item.code) }} (#{{ lg_item.code }} &bull; {{ lg_item.bot_count + 1 }} Teams)
                                                 </button>
                                             </form>
                                         {% endfor %}

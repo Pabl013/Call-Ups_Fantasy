@@ -30,18 +30,14 @@ from flask_security import (
 from flask_wtf.csrf import CSRFProtect
 
 
-# ==================================================
 # LOAD ENVIRONMENT VARIABLES
-# ==================================================
 
 load_dotenv()
 
 app = Flask(__name__)
 
 
-# ==================================================
 # CONFIGURATIONS FOR FLASK SECURITY
-# ==================================================
 
 if not os.environ.get('SECRET_KEY') or not os.environ.get('SECURITY_PASSWORD_SALT'):
     raise RuntimeError(
@@ -75,9 +71,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 
-# ==================================================
 # FLASK SECURITY CONFIGURATION
-# ==================================================
 
 app.config['SECURITY_REGISTERABLE'] = True
 
@@ -112,16 +106,12 @@ app.config['SECURITY_POST_REGISTER_VIEW'] = '/new-league'
 app.config['SECURITY_UNAUTHORIZED_VIEW'] = '/'
 
 
-# ==================================================
 # DATABASE INITIALIZATION
-# ==================================================
 
 db = SQLAlchemy(app)
 
 
-# ==================================================
 # DATABASE MODELS
-# ==================================================
 
 roles_users = db.Table(
     'roles_users',
@@ -140,9 +130,7 @@ roles_users = db.Table(
 )
 
 
-# ==================================================
 # ROLE MODEL
-# ==================================================
 
 class Role(db.Model, RoleMixin):
 
@@ -168,9 +156,7 @@ class Role(db.Model, RoleMixin):
     )
 
 
-# ==================================================
 # USER MODEL
-# ==================================================
 
 class User(db.Model, UserMixin):
 
@@ -221,15 +207,18 @@ class User(db.Model, UserMixin):
     )
 
 
-# ==================================================
 # LEAGUE MODEL
-# ==================================================
 
 class League(db.Model):
 
     id = db.Column(
         db.Integer,
         primary_key=True
+    )
+
+    code = db.Column(
+        db.String(20),
+        nullable=True
     )
 
     name = db.Column(
@@ -241,6 +230,21 @@ class League(db.Model):
         db.Integer,
         default=0,
         nullable=False
+    )
+
+    user_team_name = db.Column(
+        db.String(100),
+        nullable=True
+    )
+
+    bot_team_names = db.Column(
+        db.JSON,
+        nullable=True
+    )
+
+    teams = db.Column(
+        db.JSON,
+        nullable=True
     )
 
     football_leagues = db.Column(
@@ -260,9 +264,7 @@ class League(db.Model):
     )
 
 
-# ==================================================
 # FLASK SECURITY INITIALIZATION
-# ==================================================
 
 user_datastore = SQLAlchemyUserDatastore(
     db,
@@ -276,25 +278,42 @@ security = Security(
 )
 
 
-# ==================================================
 # CSRF PROTECTION
-# ==================================================
 
 csrf = CSRFProtect(app)
 
 
-# ==================================================
+def ensure_league_schema() -> None:
+    """Ensure new columns exist on the SQLite league table for existing databases."""
+    try:
+        columns_info = db.session.execute(db.text("PRAGMA table_info(league)")).fetchall()
+        existing_cols = {row[1] for row in columns_info}
+        migrations = [
+            ("code", "VARCHAR(20)"),
+            ("user_team_name", "VARCHAR(100)"),
+            ("bot_team_names", "JSON"),
+            ("teams", "JSON"),
+        ]
+        altered = False
+        for col_name, col_type in migrations:
+            if existing_cols and col_name not in existing_cols:
+                db.session.execute(db.text(f"ALTER TABLE league ADD COLUMN {col_name} {col_type}"))
+                altered = True
+        if altered:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 # CREATE DATABASE TABLES
-# ==================================================
 
 with app.app_context():
 
     db.create_all()
+    ensure_league_schema()
 
 
-# ==================================================
 # LANDING PAGE
-# ==================================================
 
 @app.route('/')
 def landingPage():
@@ -302,9 +321,7 @@ def landingPage():
     return render_template('index.html')
 
 
-# ==================================================
 # REGISTER REDIRECT
-# ==================================================
 
 @app.route('/register')
 def register_redirect():
@@ -313,11 +330,6 @@ def register_redirect():
     return redirect(
         url_for('security.register')
     )
-
-
-
-
-
 
 FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY = {
     "Albania": 310,              # Superliga
@@ -434,7 +446,6 @@ FALLBACK_FIRST_DIVISION_LEAGUES = [
     {"id": "135", "name": "Serie A", "country": "Italy", "players_pool": "First Division • All Serie A Squads"},
 ]
 
-
 def _league_sort_key(league: dict) -> tuple[str, str]:
     def _norm(val: str) -> str:
         return unicodedata.normalize("NFKD", val or "").encode("ascii", "ignore").decode("ascii").lower()
@@ -533,6 +544,46 @@ def generate_league_code(existing_codes=()) -> str:
             return code
 
 
+DEFAULT_BOT_TEAM_NAMES = [
+    "Apex United AI",
+    "Real Tacticians AI",
+    "Nordic Press AI",
+    "Bayern Engine AI",
+    "Milano LowBlock AI",
+    "Paris Counter AI",
+    "Catalan Tiki AI",
+    "Lisbon Sporting AI",
+    "Amsterdam Total AI",
+    "Dortmund Tempo AI",
+    "Madrid Galactico AI",
+    "London North AI",
+    "Mersey Red AI",
+    "Turin Zebra AI",
+    "Rio Samba AI",
+]
+
+
+def build_league_teams(user_team_name: str, bot_team_names: list[str], creator_username: str = "Manager") -> list[dict]:
+    teams = [
+        {
+            "id": "user",
+            "name": user_team_name,
+            "is_user": True,
+            "manager": f"@{creator_username}",
+            "slot": 1,
+        }
+    ]
+    for idx, b_name in enumerate(bot_team_names, start=1):
+        teams.append({
+            "id": f"bot_{idx}",
+            "name": b_name,
+            "is_user": False,
+            "manager": f"Bot #{idx}",
+            "slot": idx + 1,
+        })
+    return teams
+
+
 def get_user_leagues(user) -> list[dict]:
     if not user or not getattr(user, "is_authenticated", False):
         return []
@@ -549,7 +600,9 @@ def get_user_leagues(user) -> list[dict]:
     # Collect existing codes from DB leagues
     existing_db_codes = set()
     for dbl in db_leagues:
-        if dbl.name and dbl.name.startswith("League #"):
+        if dbl.code:
+            existing_db_codes.add(str(dbl.code).strip())
+        elif dbl.name and dbl.name.startswith("League #"):
             existing_db_codes.add(dbl.name.replace("League #", "").strip())
 
     # 2. Backfill any leagues present in leagues.json for this user that aren't in the DB yet
@@ -566,9 +619,19 @@ def get_user_leagues(user) -> list[dict]:
             if league_code not in existing_db_codes:
                 bot_count = int(data.get("bot_count", 7))
                 leagues_list = data.get("leagues", [])
+                league_name = (data.get("name") or f"League #{league_code}").strip()
+                user_team = (data.get("user_team_name") or f"{user.username} FC").strip()
+                bot_names = data.get("bot_team_names")
+                if not isinstance(bot_names, list) or len(bot_names) != bot_count:
+                    bot_names = [DEFAULT_BOT_TEAM_NAMES[(i - 1) % len(DEFAULT_BOT_TEAM_NAMES)] for i in range(1, bot_count + 1)]
+                teams_list = data.get("teams") or build_league_teams(user_team, bot_names, user.username)
                 new_db_league = League(
-                    name=f"League #{league_code}",
+                    code=league_code,
+                    name=league_name,
                     number_of_bots=bot_count,
+                    user_team_name=user_team,
+                    bot_team_names=bot_names,
+                    teams=teams_list,
                     football_leagues=leagues_list,
                     creator_id=user.id,
                 )
@@ -585,11 +648,47 @@ def get_user_leagues(user) -> list[dict]:
         )
 
     user_leagues = []
+    db_updated = False
     for dbl in db_leagues:
-        if dbl.name and dbl.name.startswith("League #"):
+        if dbl.code:
+            code = str(dbl.code).strip()
+        elif dbl.name and dbl.name.startswith("League #"):
             code = dbl.name.replace("League #", "").strip()
+            dbl.code = code
+            db_updated = True
         else:
-            code = str(dbl.id)
+            matched_code = next(
+                (str(c) for c, d in all_leagues.items() if isinstance(d, dict) and d.get("id") == dbl.id),
+                None
+            )
+            code = matched_code or str(dbl.id)
+            dbl.code = code
+            db_updated = True
+
+        json_entry = all_leagues.get(code) if isinstance(all_leagues.get(code), dict) else {}
+        bot_count = dbl.number_of_bots or int(json_entry.get("bot_count", 7))
+
+        user_team_name = (
+            dbl.user_team_name
+            or json_entry.get("user_team_name")
+            or f"{user.username} FC"
+        )
+        bot_team_names = dbl.bot_team_names or json_entry.get("bot_team_names")
+        if not isinstance(bot_team_names, list) or len(bot_team_names) != bot_count:
+            bot_team_names = [
+                DEFAULT_BOT_TEAM_NAMES[(i - 1) % len(DEFAULT_BOT_TEAM_NAMES)]
+                for i in range(1, bot_count + 1)
+            ]
+
+        teams = dbl.teams or json_entry.get("teams")
+        if not isinstance(teams, list) or len(teams) != bot_count + 1:
+            teams = build_league_teams(user_team_name, bot_team_names, user.username)
+
+        if not dbl.user_team_name or not dbl.bot_team_names or not dbl.teams:
+            dbl.user_team_name = user_team_name
+            dbl.bot_team_names = bot_team_names
+            dbl.teams = teams
+            db_updated = True
 
         config = {
             "id": dbl.id,
@@ -597,15 +696,21 @@ def get_user_leagues(user) -> list[dict]:
             "name": dbl.name,
             "creator_id": user.id,
             "creator_username": user.username,
-            "bot_count": dbl.number_of_bots,
+            "bot_count": bot_count,
+            "user_team_name": user_team_name,
+            "bot_team_names": bot_team_names,
+            "team_names": [user_team_name, *bot_team_names],
+            "teams": teams,
             "leagues": dbl.football_leagues or [],
         }
         user_leagues.append(config)
 
-        if code not in all_leagues:
+        if code not in all_leagues or all_leagues[code] != config:
             all_leagues[code] = config
             json_updated = True
 
+    if db_updated:
+        db.session.commit()
     if json_updated:
         save_leagues(all_leagues)
 
@@ -620,7 +725,7 @@ def select_league(league_code):
     if chosen:
         session["active_league_code"] = chosen["code"]
         session["league_config"] = chosen
-        flash(f"Switched active league to League #{chosen['code']}.", "info")
+        flash(f"Switched active league to {chosen['name']} (#{chosen['code']}).", "info")
     else:
         flash("Could not find that league under your account.", "error")
     return redirect(url_for('index'))
@@ -633,10 +738,15 @@ def new_league():
     league_lookup = {league["id"]: league for league in available_leagues}
     bot_count = 7
     selected_league_ids = ["39"] if "39" in league_lookup else [available_leagues[0]["id"]]
-
+    league_name = ""
+    user_team_name = ""
+    bot_team_names = list(DEFAULT_BOT_TEAM_NAMES)
 
     if request.method == 'POST':
+        league_name = (request.form.get('league_name') or '').strip()
+        user_team_name = (request.form.get('user_team_name') or '').strip()
         raw_bot_count = (request.form.get('bot_count') or '').strip()
+        raw_bot_team_names = request.form.getlist('bot_team_names')
         submitted_leagues = request.form.getlist('leagues')
         dropdown_fallback = (request.form.get('league_dropdown') or '').strip()
         if not submitted_leagues and dropdown_fallback:
@@ -649,6 +759,16 @@ def new_league():
                 valid_selected_ids.append(lid)
 
         errors = []
+        if not league_name:
+            errors.append("Please enter a name for your league.")
+        elif len(league_name) > 100:
+            errors.append("League name must be 100 characters or fewer.")
+
+        if not user_team_name:
+            errors.append("Please enter a name for your team.")
+        elif len(user_team_name) > 100:
+            errors.append("Your team name must be 100 characters or fewer.")
+
         try:
             bot_count_val = int(raw_bot_count)
             if not (1 <= bot_count_val <= 15):
@@ -657,6 +777,21 @@ def new_league():
                 bot_count = bot_count_val
         except ValueError:
             errors.append("Please enter a valid number of bots between 1 and 15.")
+
+        # Collect and validate names for every bot team (1 .. bot_count)
+        cleaned_bot_names = []
+        for i in range(bot_count):
+            default_name = DEFAULT_BOT_TEAM_NAMES[i % len(DEFAULT_BOT_TEAM_NAMES)]
+            val = ""
+            if i < len(raw_bot_team_names):
+                val = (raw_bot_team_names[i] or "").strip()
+            if not val:
+                val = (request.form.get(f"bot_team_name_{i + 1}") or "").strip()
+            cleaned_bot_names.append(val or default_name)
+
+        bot_team_names = cleaned_bot_names
+        if any(len(name) > 100 for name in bot_team_names):
+            errors.append("Each bot team name must be 100 characters or fewer.")
 
         if not valid_selected_ids:
             errors.append("Please select at least one league from the dropdown list.")
@@ -670,16 +805,25 @@ def new_league():
                 'newLeague.html',
                 available_leagues=available_leagues,
                 bot_count=bot_count,
-                selected_league_ids=selected_league_ids
+                selected_league_ids=selected_league_ids,
+                league_name=league_name,
+                user_team_name=user_team_name,
+                bot_team_names=bot_team_names,
+                default_bot_team_names=DEFAULT_BOT_TEAM_NAMES
             )
 
         selected_leagues = [league_lookup[lid] for lid in valid_selected_ids]
         all_leagues = load_leagues()
         league_code = generate_league_code(all_leagues.keys())
+        teams = build_league_teams(user_team_name, bot_team_names, current_user.username)
 
         db_league = League(
-            name=f"League #{league_code}",
+            code=league_code,
+            name=league_name,
             number_of_bots=bot_count,
+            user_team_name=user_team_name,
+            bot_team_names=bot_team_names,
+            teams=teams,
             football_leagues=selected_leagues,
             creator_id=current_user.id
         )
@@ -693,6 +837,10 @@ def new_league():
             'creator_id': current_user.id,
             'creator_username': current_user.username,
             'bot_count': bot_count,
+            'user_team_name': user_team_name,
+            'bot_team_names': bot_team_names,
+            'team_names': [user_team_name, *bot_team_names],
+            'teams': teams,
             'leagues': selected_leagues
         }
         all_leagues[league_code] = league_settings
@@ -703,7 +851,7 @@ def new_league():
         league_names = ", ".join(f"{l['name']} ({l['country']})" for l in selected_leagues)
         bot_label = "bot" if bot_count == 1 else "bots"
         flash(
-            f"League #{league_code} created with {bot_count} {bot_label} ({bot_count + 1} total teams) and active player pools from: {league_names}.",
+            f'"{league_name}" (League #{league_code}) created! Your team "{user_team_name}" is set to compete against {bot_count} {bot_label} ({bot_count + 1} total teams) with active player pools from: {league_names}.',
             'info'
         )
         return redirect(url_for('index'))
@@ -712,7 +860,11 @@ def new_league():
         'newLeague.html',
         available_leagues=available_leagues,
         bot_count=bot_count,
-        selected_league_ids=selected_league_ids
+        selected_league_ids=selected_league_ids,
+        league_name=league_name,
+        user_team_name=user_team_name,
+        bot_team_names=bot_team_names,
+        default_bot_team_names=DEFAULT_BOT_TEAM_NAMES
     )
 
 
@@ -885,10 +1037,12 @@ def playerRequestByID(id: str):
     set_cached(cache_key, player_info)
     return player_info
 
+@app.route('/draft-room')
+def draftRoom():
 
-# ==================================================
+    return render_template('draftRoom.html')
+
 # RUN APPLICATION
-# ==================================================
 
 if __name__ == '__main__':
     app.run(debug=True)

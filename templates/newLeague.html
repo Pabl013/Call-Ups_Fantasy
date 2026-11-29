@@ -56,19 +56,19 @@
                 </p>
             </div>
 
-           <!-- League Configuration Form (Single Unified Card) -->
-<form id="createLeagueForm" action="{{ url_for('new_league') }}" method="POST" class="league-config-form">
+            <!-- League Configuration Form (Single Unified Card) -->
+            <form id="createLeagueForm" action="{{ url_for('new_league') }}" method="POST" class="league-config-form">
 
-    <!-- CSRF Protection -->
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <!-- CSRF Protection -->
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-    <div class="bento-card bento-create-card unified-league-card">
+                <div class="bento-card bento-create-card unified-league-card">
                     <!-- Card Header -->
                     <div class="unified-card-header">
                         <div>
                             <span class="card-tag tag-blue">League Setup</span>
                             <h3>Initialize Your League</h3>
-                            <p>Configure your AI bot opponents and choose which leagues and player pools are in play.</p>
+                            <p>Name your league, customize every club's name, and choose which leagues and player pools are in play.</p>
                         </div>
                         <div class="unified-header-badges">
                             <div id="totalTeamsBadge" class="info-summary-pill">
@@ -78,6 +78,32 @@
                             <div id="selectedLeaguesCountBadge" class="info-summary-pill">
                                 <span id="selectedLeaguesNumber" class="info-summary-pill-number">{{ (selected_league_ids | length) if selected_league_ids else 1 }}</span>
                                 <span id="selectedLeaguesLabel" class="info-summary-pill-label">{{ 'League In Play' if ((selected_league_ids | length) if selected_league_ids else 1) == 1 else 'Leagues In Play' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 0: League Identity -->
+                    <div class="unified-section league-identity-section">
+                        <div class="section-header-inline">
+                            <div>
+                                <h4 class="unified-section-title">League Identity</h4>
+                                <p class="unified-section-desc">Give your competition an official name for the season.</p>
+                            </div>
+                        </div>
+
+                        <div class="league-identity-box">
+                            <label for="leagueNameInput" class="form-field-label">League Name</label>
+                            <div class="identity-input-wrap">
+                                <input
+                                    type="text"
+                                    id="leagueNameInput"
+                                    name="league_name"
+                                    class="league-text-input"
+                                    placeholder="e.g., Champions Call-Ups League"
+                                    value="{{ league_name or '' }}"
+                                    maxlength="100"
+                                    required
+                                >
                             </div>
                         </div>
                     </div>
@@ -181,6 +207,91 @@
                         </div>
                     </div>
 
+                    <!-- Section 3: Team Names (User's Team + Every Bot Team) -->
+                    <div class="unified-section teams-naming-section">
+                        <div class="teams-section-header">
+                            <div>
+                                <h4 class="unified-section-title">League Teams &amp; Club Names</h4>
+                                <p class="unified-section-desc">
+                                    Set the name for your club and customize any of the AI bot teams (<span id="teamsSectionTotalCount">{{ (bot_count or 7) + 1 }}</span> teams total).
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- User's Own Team Name -->
+                        <div class="user-team-card">
+                            <div class="team-badge-col">
+                                <span class="team-slot-avatar team-slot-you">YOU</span>
+                                <div class="team-slot-meta">
+                                    <span class="team-slot-role">Your Club</span>
+                                    <span class="team-slot-manager">@{{ current_user.username if current_user and current_user.is_authenticated else 'Manager' }}</span>
+                                </div>
+                            </div>
+                            <div class="team-input-col">
+                                <label for="userTeamNameInput" class="form-field-label" style="margin-bottom: 0.4rem;">Your Team Name</label>
+                                <input
+                                    type="text"
+                                    id="userTeamNameInput"
+                                    name="user_team_name"
+                                    class="league-text-input user-team-input"
+                                    placeholder="Enter your team name (e.g., {{ (current_user.username ~ ' FC') if current_user and current_user.is_authenticated else 'Your Club FC' }})..."
+                                    value="{{ user_team_name or '' }}"
+                                    maxlength="100"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <!-- All AI Bot Teams Vertical Stack -->
+                        <div class="bot-teams-Header-row">
+                            <span class="form-field-label" style="margin-bottom: 0;">AI Opponent Team Names (<span id="botTeamsHeaderCount">{{ bot_count or 7 }}</span> Bots)</span>
+                        </div>
+                        <div id="botTeamsGrid" class="bot-teams-stack">
+                            {% set active_bot_count = bot_count or 7 %}
+                            {% set fallback_bot_names = default_bot_team_names or [
+                                "Apex United",
+                                "Realis International",
+                                "Nordic FC",
+                                "Riviera United",
+                                "Real Milano",
+                                "Paris Techs",
+                                "True Players FC",
+                                "Moscow Sporting",
+                                "Inter Amsterdam",
+                                "London Tempo",
+                                "Madrid Galacticos",
+                                "New York Trays",
+                                "Mersey Reds",
+                                "Turin Zebras",
+                                "Rio Samba FC"
+                            ] %}
+                            {% for i in range(active_bot_count) %}
+                                {% set bot_num = i + 1 %}
+                                {% set prefilled_name = (bot_team_names[i] if (bot_team_names and i < (bot_team_names | length) and bot_team_names[i]) else fallback_bot_names[i % (fallback_bot_names | length)]) %}
+                                <div class="bot-team-card">
+                                    <div class="team-badge-col">
+                                        <div class="team-slot-meta">
+                                            <label for="botTeamInput_{{ bot_num }}" class="team-slot-role bot-team-label">Bot #{{ bot_num }}</label>
+                                            <span class="team-slot-manager">AI Opponent</span>
+                                        </div>
+                                    </div>
+                                    <div class="team-input-col">
+                                        <input
+                                            type="text"
+                                            id="botTeamInput_{{ bot_num }}"
+                                            name="bot_team_names"
+                                            class="league-text-input bot-team-input"
+                                            data-bot-index="{{ i }}"
+                                            value="{{ prefilled_name }}"
+                                            maxlength="100"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
                     <!-- Card Submit Footer -->
                     <div class="unified-card-footer">
                         <div class="submit-summary-col">
@@ -208,13 +319,44 @@
     <script id="initialSelectedLeaguesData" type="application/json">
         {{ (selected_league_ids or ["39"]) | tojson }}
     </script>
+    <script id="initialBotTeamNamesData" type="application/json">
+        {{ (bot_team_names or []) | tojson }}
+    </script>
+    <script id="defaultBotTeamNamesData" type="application/json">
+        {{ (default_bot_team_names or [
+            "Apex United AI",
+            "Real Tacticians AI",
+            "Nordic Press AI",
+            "Bayern Engine AI",
+            "Milano LowBlock AI",
+            "Paris Counter AI",
+            "Catalan Tiki AI",
+            "Lisbon Sporting AI",
+            "Amsterdam Total AI",
+            "Dortmund Tempo AI",
+            "Madrid Galactico AI",
+            "London North AI",
+            "Mersey Red AI",
+            "Turin Zebra AI",
+            "Rio Samba AI"
+        ]) | tojson }}
+    </script>
 
     <script>
         (function () {
             const availableLeagues = JSON.parse(document.getElementById('availableLeaguesData').textContent || '[]');
             const initialSelectedIds = JSON.parse(document.getElementById('initialSelectedLeaguesData').textContent || '["39"]');
+            const initialBotNames = JSON.parse(document.getElementById('initialBotTeamNamesData').textContent || '[]');
+            const defaultBotNames = JSON.parse(document.getElementById('defaultBotTeamNamesData').textContent || '[]');
+
             const leagueMap = new Map(availableLeagues.map(l => [String(l.id), l]));
             const selectedIds = new Set(initialSelectedIds.map(String).filter(id => leagueMap.has(id)));
+
+            const leagueNameInput = document.getElementById('leagueNameInput');
+            const userTeamNameInput = document.getElementById('userTeamNameInput');
+            const botTeamsGrid = document.getElementById('botTeamsGrid');
+            const teamsSectionTotalCount = document.getElementById('teamsSectionTotalCount');
+            const botTeamsHeaderCount = document.getElementById('botTeamsHeaderCount');
 
             const botInput = document.getElementById('botCountInput');
             const botRange = document.getElementById('botCountRange');
@@ -235,10 +377,79 @@
             const finalConfigSummary = document.getElementById('finalConfigSummary');
             const createLeagueForm = document.getElementById('createLeagueForm');
 
+            // Pre-populate each of the 15 bot slots with its suggested name; only changes if the user edits that slot
+            const botNamesMemory = Array.from({ length: 15 }, (_, idx) => {
+                const initialVal = initialBotNames[idx];
+                if (typeof initialVal === 'string' && initialVal.trim() !== '') {
+                    return initialVal;
+                }
+                return defaultBotNames[idx % defaultBotNames.length] || `Bot Club #${idx + 1}`;
+            });
+
+            function escapeHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
             function clampBots(val) {
                 const parsed = parseInt(val, 10);
                 if (isNaN(parsed)) return 1;
                 return Math.min(15, Math.max(1, parsed));
+            }
+
+            function captureCurrentBotInputs() {
+                botTeamsGrid.querySelectorAll('.bot-team-input').forEach(input => {
+                    const idx = parseInt(input.getAttribute('data-bot-index'), 10);
+                    if (!isNaN(idx) && idx >= 0 && idx < 15) {
+                        botNamesMemory[idx] = input.value;
+                    }
+                });
+            }
+
+            function renderBotTeamInputs(count) {
+                captureCurrentBotInputs();
+                const rows = [];
+                for (let i = 0; i < count; i++) {
+                    const botNum = i + 1;
+                    const currentVal = botNamesMemory[i];
+                    rows.push(`
+                        <div class="bot-team-card">
+                            <div class="team-badge-col">
+                                <div class="team-slot-meta">
+                                    <label for="botTeamInput_${botNum}" class="team-slot-role bot-team-label">Bot #${botNum}</label>
+                                    <span class="team-slot-manager">AI Opponent</span>
+                                </div>
+                            </div>
+                            <div class="team-input-col">
+                                <input
+                                    type="text"
+                                    id="botTeamInput_${botNum}"
+                                    name="bot_team_names"
+                                    class="league-text-input bot-team-input"
+                                    data-bot-index="${i}"
+                                    value="${escapeHtml(currentVal)}"
+                                    maxlength="100"
+                                    required
+                                >
+                            </div>
+                        </div>
+                    `);
+                }
+                botTeamsGrid.innerHTML = rows.join('');
+
+                botTeamsGrid.querySelectorAll('.bot-team-input').forEach(input => {
+                    input.addEventListener('input', () => {
+                        const idx = parseInt(input.getAttribute('data-bot-index'), 10);
+                        if (!isNaN(idx) && idx >= 0 && idx < 15) {
+                            botNamesMemory[idx] = input.value;
+                        }
+                        updateFinalSummary();
+                    });
+                });
             }
 
             function syncBotCount(newVal) {
@@ -247,8 +458,11 @@
                 botRange.value = count;
                 botCountSummaryText.textContent = count;
                 totalTeamsNumber.textContent = count + 1;
+                teamsSectionTotalCount.textContent = count + 1;
+                botTeamsHeaderCount.textContent = count;
                 botDecBtn.disabled = count <= 1;
                 botIncBtn.disabled = count >= 15;
+                renderBotTeamInputs(count);
                 updateFinalSummary();
             }
 
@@ -327,16 +541,22 @@
                 const bots = clampBots(botInput.value);
                 const count = selectedIds.size;
                 const botWord = bots === 1 ? 'AI bot' : 'AI bots';
+                const lName = (leagueNameInput.value || '').trim() || 'Unnamed League';
+                const uTeam = (userTeamNameInput.value || '').trim() || 'Your Team';
+
                 if (count === 0) {
-                    finalConfigSummary.textContent = `${bots} ${botWord} (${bots + 1} total teams) • Please select at least 1 league player pool.`;
+                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams) • Please select at least 1 league player pool.`;
                 } else {
                     const names = Array.from(selectedIds)
                         .map(id => leagueMap.get(id)?.name)
                         .filter(Boolean)
                         .join(', ');
-                    finalConfigSummary.textContent = `${bots} ${botWord} (${bots + 1} total teams) • Players in play from: ${names}.`;
+                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams) • Players in play from: ${names}.`;
                 }
             }
+
+            leagueNameInput.addEventListener('input', updateFinalSummary);
+            userTeamNameInput.addEventListener('input', updateFinalSummary);
 
             botInput.addEventListener('input', () => {
                 if (botInput.value !== '') {
