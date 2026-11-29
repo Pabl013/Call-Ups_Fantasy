@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Draft - Call-Ups Fantasy</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/draftRoom.css') }}">
+</head>
+<body>
+
+    <!-- Navigation Bar -->
+    <nav class="navbar" id="navbar">
+        <div class="glass">
+            <div class="container container-sm flex justify-between items-center">
+                <a href="{{ url_for('landingPage') }}" class="nav-logo">
+                    Call-Ups Fantasy
+                </a>
+                <div class="flex items-center gap-4">
+                    <a href="{{ url_for('index') }}" class="nav-link-pill">Dashboard</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Draft Room Wrapper -->
+    <main class="draft-wrapper">
+        <div class="container">
+
+            <!-- Hero Header -->
+            <header class="draft-hero text-center">
+                <span class="eyebrow-badge">Opening Call-Ups Draft</span>
+                <h1 class="hero-title">The Draft Room.</h1>
+                <p class="hero-subtitle">
+                    Build your matchday squad against AI managers. Every pick shapes your season.
+                </p>
+            </header>
+
+            <!-- Live Draft Clock & Status Table -->
+            <section class="bento-card clock-banner-card">
+                <div class="ambient-glow"></div>
+                <div class="table-responsive">
+                    <table class="draft-status-table">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th>Round &amp; Pick</th>
+                                <th>On The Clock</th>
+                                <th>Pick Timer</th>
+                                <th>Up Next</th>
+                                <th>Quick Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="card-tag tag-green">Your Turn</span></td>
+                                <td>
+                                    <div class="status-primary">Round 1 • Pick 4</div>
+                                    <div class="status-sub">Overall Pick #4</div>
+                                </td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar you-avatar">YOU</span>
+                                        <div>
+                                            <div class="status-primary">Your Club FC</div>
+                                            <div class="status-sub">@Manager (You)</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="clock-readout">00:42</div>
+                                    <div class="status-sub">90s Per Pick</div>
+                                </td>
+                                <td>
+                                    <div class="status-primary">Bot #4 — Bayern AI</div>
+                                    <div class="status-sub">Pick 1.05 (Snake)</div>
+                                </td>
+                                <td>
+                                    <button type="button" class="btn-ultra btn-sm">Auto-Draft Best</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Live Draft Board Table -->
+            <section class="bento-card draft-board-card">
+                <div class="card-header-row">
+                    <div>
+                        <span class="card-tag tag-blue">Round 1 Board</span>
+                        <h3>Live Draft Order</h3>
+                        <p>Snake draft progression across all 8 league clubs.</p>
+                    </div>
+                    <div class="header-meta-pills">
+                        <span class="meta-pill">8 Total Teams</span>
+                        <span class="meta-pill">Snake Format</span>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="draft-table board-matrix-table">
+                        <thead>
+                            <tr>
+                                <th>Pick</th>
+                                <th>Club / Manager</th>
+                                <th>Selected Player</th>
+                                <th>Position</th>
+                                <th>League Pool</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="row-completed">
+                                <td class="pick-num-cell">1.01</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B1</span>
+                                        <div>
+                                            <div class="table-main-text">Apex United AI</div>
+                                            <div class="table-sub-text">Bot #1</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="player-picked-cell">Erling Haaland</td>
+                                <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                <td>Premier League (England)</td>
+                                <td><span class="status-pill status-locked">Locked In</span></td>
+                            </tr>
+                            <tr class="row-completed">
+                                <td class="pick-num-cell">1.02</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B2</span>
+                                        <div>
+                                            <div class="table-main-text">Real Tacticians AI</div>
+                                            <div class="table-sub-text">Bot #2</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="player-picked-cell">Kylian Mbappé</td>
+                                <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                <td>La Liga (Spain)</td>
+                                <td><span class="status-pill status-locked">Locked In</span></td>
+                            </tr>
+                            <tr class="row-completed">
+                                <td class="pick-num-cell">1.03</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B3</span>
+                                        <div>
+                                            <div class="table-main-text">Nordic Press AI</div>
+                                            <div class="table-sub-text">Bot #3</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="player-picked-cell">Jude Bellingham</td>
+                                <td><span class="pos-badge pos-midfielder">MID</span></td>
+                                <td>La Liga (Spain)</td>
+                                <td><span class="status-pill status-locked">Locked In</span></td>
+                            </tr>
+                            <tr class="row-active-clock">
+                                <td class="pick-num-cell">1.04</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar you-avatar">YOU</span>
+                                        <div>
+                                            <div class="table-main-text">Your Club FC</div>
+                                            <div class="table-sub-text">Club Manager</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="player-selecting-cell">Selecting Player...</td>
+                                <td><span class="pos-badge pos-neutral">---</span></td>
+                                <td>All Active Pools</td>
+                                <td><span class="status-pill status-clock">On The Clock</span></td>
+                            </tr>
+                            <tr>
+                                <td class="pick-num-cell">1.05</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B4</span>
+                                        <div>
+                                            <div class="table-main-text">Bayern Engine AI</div>
+                                            <div class="table-sub-text">Bot #4</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="table-sub-text">Waiting...</td>
+                                <td><span class="pos-badge pos-neutral">---</span></td>
+                                <td>—</td>
+                                <td><span class="status-pill status-queued">Up Next</span></td>
+                            </tr>
+                            <tr>
+                                <td class="pick-num-cell">1.06</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B5</span>
+                                        <div>
+                                            <div class="table-main-text">Milano LowBlock AI</div>
+                                            <div class="table-sub-text">Bot #5</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="table-sub-text">Waiting...</td>
+                                <td><span class="pos-badge pos-neutral">---</span></td>
+                                <td>—</td>
+                                <td><span class="status-pill status-queued">Queued</span></td>
+                            </tr>
+                            <tr>
+                                <td class="pick-num-cell">1.07</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B6</span>
+                                        <div>
+                                            <div class="table-main-text">Paris Counter AI</div>
+                                            <div class="table-sub-text">Bot #6</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="table-sub-text">Waiting...</td>
+                                <td><span class="pos-badge pos-neutral">---</span></td>
+                                <td>—</td>
+                                <td><span class="status-pill status-queued">Queued</span></td>
+                            </tr>
+                            <tr>
+                                <td class="pick-num-cell">1.08</td>
+                                <td>
+                                    <div class="manager-cell">
+                                        <span class="manager-avatar">B7</span>
+                                        <div>
+                                            <div class="table-main-text">Catalan Tiki AI</div>
+                                            <div class="table-sub-text">Bot #7</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="table-sub-text">Waiting...</td>
+                                <td><span class="pos-badge pos-neutral">---</span></td>
+                                <td>—</td>
+                                <td><span class="status-pill status-queued">Snake Turn</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Workspace Grid: Available Players Table & My Roster / Watchlist Tables -->
+            <div class="draft-workspace-grid">
+
+                <!-- Left Column: Available Players Pool Table -->
+                <section class="bento-card available-pool-card">
+                    <div class="card-header-row">
+                        <div>
+                            <span class="card-tag tag-purple">Scouting Pool</span>
+                            <h3>Available Players</h3>
+                            <p>Top undrafted talent from your eligible first-division leagues.</p>
+                        </div>
+                        <div class="filter-pills-group">
+                            <button type="button" class="filter-pill active">All</button>
+                            <button type="button" class="filter-pill">ATT</button>
+                            <button type="button" class="filter-pill">MID</button>
+                            <button type="button" class="filter-pill">DEF</button>
+                            <button type="button" class="filter-pill">GK</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="draft-table players-pool-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Pos</th>
+                                    <th>Age</th>
+                                    <th>Nationality</th>
+                                    <th>League</th>
+                                    <th>Proj Pts</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="rank-cell">#4</td>
+                                    <td>
+                                        <div class="table-main-text">Mohamed Salah</div>
+                                        <div class="table-sub-text">Right Winger</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                    <td>32</td>
+                                    <td>Egypt</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">248.5</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#5</td>
+                                    <td>
+                                        <div class="table-main-text">Vinícius Júnior</div>
+                                        <div class="table-sub-text">Left Winger</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                    <td>24</td>
+                                    <td>Brazil</td>
+                                    <td>La Liga</td>
+                                    <td class="pts-cell">244.0</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#6</td>
+                                    <td>
+                                        <div class="table-main-text">Bukayo Saka</div>
+                                        <div class="table-sub-text">Right Winger</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                    <td>23</td>
+                                    <td>England</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">239.2</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#7</td>
+                                    <td>
+                                        <div class="table-main-text">Rodri</div>
+                                        <div class="table-sub-text">Central Midfield</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-midfielder">MID</span></td>
+                                    <td>28</td>
+                                    <td>Spain</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">226.8</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#8</td>
+                                    <td>
+                                        <div class="table-main-text">Harry Kane</div>
+                                        <div class="table-sub-text">Striker</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                    <td>31</td>
+                                    <td>England</td>
+                                    <td>Bundesliga</td>
+                                    <td class="pts-cell">235.4</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#9</td>
+                                    <td>
+                                        <div class="table-main-text">Florian Wirtz</div>
+                                        <div class="table-sub-text">Attacking Mid</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-midfielder">MID</span></td>
+                                    <td>21</td>
+                                    <td>Germany</td>
+                                    <td>Bundesliga</td>
+                                    <td class="pts-cell">221.0</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#10</td>
+                                    <td>
+                                        <div class="table-main-text">Virgil van Dijk</div>
+                                        <div class="table-sub-text">Centre-Back</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-defender">DEF</span></td>
+                                    <td>33</td>
+                                    <td>Netherlands</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">198.6</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#11</td>
+                                    <td>
+                                        <div class="table-main-text">William Saliba</div>
+                                        <div class="table-sub-text">Centre-Back</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-defender">DEF</span></td>
+                                    <td>23</td>
+                                    <td>France</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">194.2</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                                <tr>
+                                    <td class="rank-cell">#12</td>
+                                    <td>
+                                        <div class="table-main-text">Alisson Becker</div>
+                                        <div class="table-sub-text">Goalkeeper</div>
+                                    </td>
+                                    <td><span class="pos-badge pos-goalkeeper">GK</span></td>
+                                    <td>32</td>
+                                    <td>Brazil</td>
+                                    <td>Premier League</td>
+                                    <td class="pts-cell">182.0</td>
+                                    <td><button type="button" class="btn-draft-action">Draft</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Right Column: My Roster Table & Queue Table -->
+                <div class="sidebar-tables-stack">
+
+                    <!-- My Club Roster Table -->
+                    <section class="bento-card roster-table-card">
+                        <div class="card-header-row">
+                            <div>
+                                <span class="card-tag tag-blue">Your Squad</span>
+                                <h3>My Club Roster</h3>
+                                <p>0 of 11 Starting XI slots filled.</p>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="draft-table roster-slots-table">
+                                <thead>
+                                    <tr>
+                                        <th>Slot</th>
+                                        <th>Drafted Player</th>
+                                        <th>Round</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><span class="pos-badge pos-attacker">ATT 1</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-attacker">ATT 2</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-attacker">ATT 3</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-midfielder">MID 1</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-midfielder">MID 2</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-midfielder">MID 3</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-defender">DEF 1</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-defender">DEF 2</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-defender">DEF 3</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-defender">DEF 4</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="pos-badge pos-goalkeeper">GK 1</span></td>
+                                        <td class="empty-slot-text">Open Slot</td>
+                                        <td>—</td>
+                                        <td><span class="slot-dot-open"></span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Watchlist Queue Table -->
+                    <section class="bento-card queue-table-card">
+                        <div class="card-header-row">
+                            <div>
+                                <span class="card-tag tag-green">Watchlist Queue</span>
+                                <h3>Pinned Call-Ups</h3>
+                                <p>Priority targets queued for your turn.</p>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="draft-table watchlist-queue-table">
+                                <thead>
+                                    <tr>
+                                        <th>Priority</th>
+                                        <th>Player</th>
+                                        <th>Pos</th>
+                                        <th>Pick</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="rank-cell">1</td>
+                                        <td>
+                                            <div class="table-main-text">Mohamed Salah</div>
+                                            <div class="table-sub-text">Egypt • Premier League</div>
+                                        </td>
+                                        <td><span class="pos-badge pos-attacker">ATT</span></td>
+                                        <td><button type="button" class="btn-queue-pick">Call Up</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="rank-cell">2</td>
+                                        <td>
+                                            <div class="table-main-text">Florian Wirtz</div>
+                                            <div class="table-sub-text">Germany • Bundesliga</div>
+                                        </td>
+                                        <td><span class="pos-badge pos-midfielder">MID</span></td>
+                                        <td><button type="button" class="btn-queue-pick">Call Up</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="rank-cell">3</td>
+                                        <td>
+                                            <div class="table-main-text">Virgil van Dijk</div>
+                                            <div class="table-sub-text">Netherlands • Premier League</div>
+                                        </td>
+                                        <td><span class="pos-badge pos-defender">DEF</span></td>
+                                        <td><button type="button" class="btn-queue-pick">Call Up</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+
+</body>
+</html>
