@@ -10,9 +10,29 @@
     const PLACEHOLDER_CONTRACT_VALUE = '$10.0M';
     let activeFilter = 'all';
     let selectedPlayerId = currentPlayers.length > 0 ? currentPlayers[0].id : null;
+    const SHORTLIST_STORAGE_KEY = 'callups_scout_shortlist_v1';
     const shortlist = new Map();
+    try {
+        const saved = JSON.parse(localStorage.getItem(SHORTLIST_STORAGE_KEY) || '[]');
+        if (Array.isArray(saved)) {
+            saved.forEach(p => {
+                if (p && p.id) shortlist.set(p.id, p);
+            });
+        }
+    } catch (e) {
+        // Ignore storage parse errors
+    }
+
+    function persistShortlist() {
+        try {
+            localStorage.setItem(SHORTLIST_STORAGE_KEY, JSON.stringify(Array.from(shortlist.values())));
+        } catch (e) {
+            // Ignore storage quota errors
+        }
+    }
 
     const searchForm = document.getElementById('playerSearchForm');
+    if (!searchForm) return;
     const searchInput = document.getElementById('playerSearchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const searchSubmitBtn = document.getElementById('searchSubmitBtn');
@@ -250,24 +270,33 @@
         } else {
             shortlist.set(player.id, player);
         }
+        persistShortlist();
         renderShortlistTray();
-        renderGrid();
+        if (currentPlayers.length > 0) {
+            renderGrid();
+        }
     }
 
     function renderShortlistTray() {
         const count = shortlist.size;
-        shortlistSubCount.textContent = `${count} ${count === 1 ? 'Player' : 'Players'} Pinned`;
-        if (count > 0) {
-            shortlistCounterBadge.style.display = 'inline-flex';
-            shortlistCountText.textContent = `${count} Call-${count === 1 ? 'Up' : 'Ups'}`;
-        } else {
-            shortlistCounterBadge.style.display = 'none';
+        if (shortlistSubCount) {
+            shortlistSubCount.textContent = `${count} ${count === 1 ? 'Player' : 'Players'} Pinned`;
         }
+        if (shortlistCounterBadge && shortlistCountText) {
+            if (count > 0) {
+                shortlistCounterBadge.style.display = 'inline-flex';
+                shortlistCountText.textContent = `${count} Call-${count === 1 ? 'Up' : 'Ups'}`;
+            } else {
+                shortlistCounterBadge.style.display = 'none';
+            }
+        }
+
+        if (!shortlistTray) return;
 
         if (count === 0) {
             shortlistTray.innerHTML = `
                 <div class="shortlist-empty">
-                    Search and click <strong>+ Call Up</strong> on any player profile to pin them here.
+                    Search above and click <strong>+ Call Up</strong> on any player profile to pin them here.
                 </div>
             `;
             return;
@@ -285,8 +314,11 @@
             btn.addEventListener('click', () => {
                 const id = Number(btn.getAttribute('data-remove-id'));
                 shortlist.delete(id);
+                persistShortlist();
                 renderShortlistTray();
-                renderGrid();
+                if (currentPlayers.length > 0) {
+                    renderGrid();
+                }
             });
         });
     }
@@ -377,6 +409,8 @@
             renderGrid();
         });
     });
+
+    renderShortlistTray();
 
     // Initial render if server passed players
     if (currentPlayers.length > 0) {

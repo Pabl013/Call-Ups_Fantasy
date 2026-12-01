@@ -83,29 +83,69 @@ button {
 }
 
 .nav-logo {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: -0.02em;
+    color: #ffffff;
+    white-space: nowrap;
 }
 
 .nav-links {
-    display: none;
-    gap: 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
 }
 
 @media (min-width: 768px) {
-    .nav-links { display: flex; }
+    .nav-links { gap: 2.25rem; }
 }
 
 .nav-link {
-    font-size: 0.75rem;
+    font-size: 0.82rem;
     font-weight: 500;
-    color: rgba(245, 245, 247, 0.8);
-    letter-spacing: 0.02em;
-    transition: color 0.3s ease;
+    color: rgba(245, 245, 247, 0.72);
+    letter-spacing: 0.01em;
+    padding: 6px 12px;
+    border-radius: 9999px;
+    transition: all 0.25s ease;
 }
 
 .nav-link:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.nav-link.active {
+    color: #ffffff;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-user-handle {
+    display: none;
+    font-size: 0.82rem;
+    color: var(--apple-muted);
+    font-weight: 500;
+}
+
+@media (min-width: 640px) {
+    .nav-user-handle { display: inline-block; }
+}
+
+.nav-logout-pill {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: rgba(245, 245, 247, 0.9);
+    padding: 6px 14px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: all 0.25s ease;
+    white-space: nowrap;
+}
+
+.nav-logout-pill:hover {
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
 }
 

@@ -1,0 +1,45 @@
+<nav class="navbar" id="navbar">
+    <div class="glass">
+        <div class="container container-sm flex justify-between items-center">
+            <a href="{{ url_for('index') if current_user.is_authenticated else url_for('landingPage') }}" class="nav-logo">
+                Call-Ups Fantasy
+            </a>
+
+            {% if current_user.is_authenticated %}
+                <div class="nav-links" role="navigation" aria-label="Primary Navigation">
+                    <a href="{{ url_for('index') }}" class="nav-link {% if active_tab == 'dashboard' %}active{% endif %}">Dashboard</a>
+                    <a href="{{ url_for('team_page') }}" class="nav-link {% if active_tab == 'team' %}active{% endif %}">Team</a>
+                    <a href="{{ url_for('leagues_page') }}" class="nav-link {% if active_tab == 'leagues' %}active{% endif %}">Leagues</a>
+                    <a href="{{ url_for('players_page') }}" class="nav-link {% if active_tab == 'players' %}active{% endif %}">Players</a>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    {% if active_tab == 'players' %}
+                        <div id="shortlistCounterBadge" class="shortlist-pill" style="display: none;">
+                            <span class="shortlist-dot"></span>
+                            <span id="shortlistCountText">0 Call-Ups</span>
+                        </div>
+                    {% endif %}
+                    <span class="nav-user-handle">
+                        @{{ current_user.username }}
+                    </span>
+                    <a href="{{ url_for('security.logout') }}" class="nav-logout-pill">
+                        Log out
+                    </a>
+                </div>
+            {% else %}
+                <div class="nav-links">
+                    <a href="#" class="nav-link">Live</a>
+                    <a href="#" class="nav-link">Originals</a>
+                    <a href="#" class="nav-link">Schedule</a>
+                    <a href="#" class="nav-link">Support</a>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <a href="{{ url_for('security.login') }}" class="nav-link">Log in</a>
+                    <a href="{{ url_for('security.register') }}" class="nav-logout-pill">Sign up</a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</nav>

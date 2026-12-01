@@ -15,32 +15,7 @@
 </head>
 <body>
 
-    <nav class="navbar" id="navbar">
-        <div class="glass">
-            <div class="container container-sm flex justify-between items-center">
-                <div class="nav-logo">
-                    Call-Ups Fantasy
-                </div>
-                
-                <div class="nav-links">
-                    <a href="#" class="nav-link">Live</a>
-                    <a href="#" class="nav-link">Originals</a>
-                    <a href="#" class="nav-link">Schedule</a>
-                    <a href="#" class="nav-link">Support</a>
-                </div>
-
-                <div class="flex items-center gap-4">
-                    {% if current_user.is_authenticated %}
-                        <a href="{{ url_for('index') }}" class="nav-link">Home</a>
-                        <a href="{{ url_for('security.logout') }}" class="nav-link">Log out</a>
-                    {% else %}
-                        <a href="{{ url_for('security.login') }}" class="nav-link">Log in</a>
-                        <a href="{{ url_for('security.register') }}" class="nav-link" style="padding: 6px 14px; background: rgba(255,255,255,0.1); border-radius: 9999px; border: 1px solid rgba(255,255,255,0.15);">Sign up</a>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </nav>
+    {% include '_navbar.html' %}
 
     <section class="hero-section">
         <div class="container text-center reveal">

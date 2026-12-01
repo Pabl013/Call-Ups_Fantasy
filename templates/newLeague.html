@@ -17,18 +17,7 @@
 <body>
 
     <!-- Navigation Bar -->
-    <nav class="navbar" id="navbar">
-        <div class="glass">
-            <div class="container container-sm flex justify-between items-center">
-                <a href="{{ url_for('landingPage') }}" class="nav-logo">
-                    Call-Ups Fantasy
-                </a>
-                <div class="flex items-center gap-4">
-                    <a href="{{ url_for('index') }}" class="nav-link-pill">Dashboard</a>
-                </div>
-            </div>
-        </div>
-    </nav>
+    {% include '_navbar.html' %}
 
 <!-- Page -->
     <div class="dashboard-wrapper">
