@@ -53,7 +53,6 @@ from services.league_service import (
     save_leagues,
 )
 
-
 # ---------------------------------------------------------------------------
 # Public & Auth Redirect Routes
 # ---------------------------------------------------------------------------
@@ -554,6 +553,14 @@ def api_draft_reset():
         "draft": build_draft_payload(active_league, draft_state, player_pool),
     })
 
+@auth_required()
+def tradeRoom():
+    return render_template("trade.html")
+
+
+def page_not_found(error):
+    return render_template("404.html"), 404
+
 
 # ---------------------------------------------------------------------------
 # Route Registration
@@ -582,3 +589,6 @@ def register_routes(app: Flask) -> None:
     app.add_url_rule("/draft-room", view_func=draftRoom)
     app.add_url_rule("/api/draft/pick", view_func=api_draft_pick, methods=["POST"])
     app.add_url_rule("/api/draft/reset", view_func=api_draft_reset, methods=["POST"])
+
+    # Error Handlers
+    app.register_error_handler(404, page_not_found)
