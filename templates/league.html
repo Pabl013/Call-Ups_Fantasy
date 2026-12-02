@@ -400,16 +400,23 @@
 
     <footer class="league-footer">
 
-        <p>&copy; 2026 Call-Ups Fantasy</p>
+    <p>&copy; 2026 Call-Ups Fantasy</p>
 
-        <a href="{{ url_for('privacy_policy') }}"
-           class="privacy-link">
+    <div class="footer-legal-links">
 
+        <a href="{{ url_for('privacy_policy') }}">
             Privacy Policy
-
         </a>
 
-    </footer>
+        <span>|</span>
+
+        <a href="{{ url_for('terms_of_service') }}">
+            Terms of Service
+        </a>
+
+    </div>
+
+</footer>
 
 </body>
 

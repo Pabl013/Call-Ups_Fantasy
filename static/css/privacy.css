@@ -162,3 +162,79 @@ footer {
     }
 
 }
+
+/* Legal page links */
+
+.privacy-container a {
+    color: #2997ff;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.privacy-container a:hover {
+    text-decoration: underline;
+}
+
+/* Subsection headings */
+
+section h3 {
+    color: #e2e8f0;
+    font-size: 20px;
+    margin-top: 25px;
+}
+
+section h4 {
+    color: #c5cbd5;
+    font-size: 17px;
+    margin-top: 20px;
+}
+
+/* Table of contents */
+
+.toc-list {
+    padding-left: 25px;
+}
+
+.toc-list li {
+    margin-bottom: 10px;
+}
+
+.toc-list a {
+    color: #2997ff;
+    text-decoration: none;
+}
+
+.toc-list a:hover {
+    text-decoration: underline;
+}
+
+/* Legal footer links */
+
+.legal-footer-links {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 15px;
+}
+
+.legal-footer-links a {
+    color: #2997ff;
+    text-decoration: none;
+}
+
+.legal-footer-links a:hover {
+    color: white;
+}
+
+/* Smooth navigation */
+
+html {
+    scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+}

@@ -303,9 +303,19 @@
 
     <p>&copy; 2026 Call-Ups Fantasy</p>
 
-    <a href="{{ url_for('privacy_policy') }}" class="privacy-link">
-        Privacy Policy
-    </a>
+    <div class="footer-legal-links">
+
+        <a href="{{ url_for('privacy_policy') }}">
+            Privacy Policy
+        </a>
+
+        <span>|</span>
+
+        <a href="{{ url_for('terms_of_service') }}">
+            Terms of Service
+        </a>
+
+    </div>
 
 </footer>
 

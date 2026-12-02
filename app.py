@@ -1256,6 +1256,9 @@ def privacy_policy():
 
     return render_template('privacy.html')
 
+@app.route('/terms')
+def terms_of_service():
+    return render_template('terms.html')
 
 # API JSON cache
 CACHE_FILE = "api_cache.json"

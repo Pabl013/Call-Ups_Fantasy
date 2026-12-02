@@ -1,148 +1,317 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Log In — CallUps Fantasy</title>
 
-    <!-- Fonts: Inter for an SF Pro-like clean aesthetic -->
+    <!-- Fonts -->
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-   <!-- Stylesheets -->
-<link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <!-- Stylesheets -->
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
 
 </head>
 
 <body>
+
     <!-- Navigation Menu -->
+
     <nav class="navbar" id="navbar">
+
         <div class="glass">
+
             <div class="container container-sm flex justify-between items-center">
+
                 <a href="{{ url_for('landingPage') }}" class="nav-logo">
                     Call-Ups Fantasy
                 </a>
+
                 <div class="flex items-center gap-4">
-                    <span style="font-size: 0.85rem; color: var(--apple-muted);">New user?</span>
-                    <a href="{{ url_for('security.register') }}" class="nav-link" style="padding: 6px 14px; background: rgba(255,255,255,0.08); border-radius: 9999px; border: 1px solid rgba(255,255,255,0.12);">Sign up</a>
+
+                    <span style="font-size: 0.85rem; color: var(--apple-muted);">
+                        New user?
+                    </span>
+
+                    <a href="{{ url_for('security.register') }}"
+                       class="nav-link"
+                       style="padding: 6px 14px; background: rgba(255,255,255,0.08); border-radius: 9999px; border: 1px solid rgba(255,255,255,0.12);">
+                        Sign up
+                    </a>
+
                 </div>
+
             </div>
+
         </div>
+
     </nav>
 
 
+    <!-- Form Section -->
 
-    <!-- Form Section Start (div) -->
     <div class="auth-wrapper">
+
         <div class="login-hero text-center">
-        <h1 class="hero-title">
-            CALL-UPS
-        </h1>
+
+            <h1 class="hero-title">
+                CALL-UPS
+            </h1>
+
         </div>
+
 
         <div class="auth-card">
+
             <div class="auth-header">
-                <h1 class="auth-title">Welcome Back</h1>
-                <p class="auth-subtitle">Sign in to manage your roster and live fantasy stats.</p>
-                <a href="{{ url_for('landingPage') }}" class="auth-brand">Return to home page</a>
+
+                <h1 class="auth-title">
+                    Welcome Back
+                </h1>
+
+                <p class="auth-subtitle">
+                    Sign in to manage your roster and live fantasy stats.
+                </p>
+
+                <a href="{{ url_for('landingPage') }}" class="auth-brand">
+                    Return to home page
+                </a>
+
             </div>
 
-            <!-- Flash error/info messages if any -->
+
+            <!-- Flash error/info messages -->
+
             {% with messages = get_flashed_messages(with_categories=true) %}
+
                 {% if messages %}
+
                     {% for category, message in messages %}
+
                         <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
+
                             {{ message }}
+
                         </div>
+
                     {% endfor %}
+
                 {% endif %}
+
             {% endwith %}
 
+
             <!-- Form-level validation errors -->
+
             {% if login_user_form.errors %}
+
                 <div class="auth-alert auth-alert-danger">
+
                     {% for field_name, errors in login_user_form.errors.items() %}
+
                         {% for err in errors %}
+
                             <div>{{ err }}</div>
+
                         {% endfor %}
+
                     {% endfor %}
+
                 </div>
+
             {% endif %}
 
-            <!-- Client-side error banner -->
-            <div id="clientErrorBox" class="auth-alert auth-alert-danger" style="display: none;"></div>
 
-            <!-- Email/Username Switcher (role: tablist) -->
-            <div class="auth-tabs" role="tablist">
-                <button type="button" class="auth-tab active" id="tab-email" onclick="switchLoginMode('email')">Email</button> <!-- switchLoginMode function changes behavior -->
-                <button type="button" class="auth-tab" id="tab-username" onclick="switchLoginMode('username')">Username</button>
+            <!-- Client-side error banner -->
+
+            <div id="clientErrorBox"
+                 class="auth-alert auth-alert-danger"
+                 style="display: none;">
             </div>
 
-            <!-- Form Tag Start -->
-            <form action="{{ url_for('security.login') }}" method="POST" id="loginForm">
+
+            <!-- Email/Username Switcher -->
+
+            <div class="auth-tabs" role="tablist">
+
+                <button type="button"
+                        class="auth-tab active"
+                        id="tab-email"
+                        onclick="switchLoginMode('email')">
+                    Email
+                </button>
+
+                <button type="button"
+                        class="auth-tab"
+                        id="tab-username"
+                        onclick="switchLoginMode('username')">
+                    Username
+                </button>
+
+            </div>
+
+
+            <!-- Login Form -->
+
+            <form action="{{ url_for('security.login') }}"
+                  method="POST"
+                  id="loginForm">
+
                 {{ login_user_form.hidden_tag() }}
 
+
+                <!-- Email or Username -->
+
                 <div class="form-group">
-                    <label class="form-label" id="identityLabel" for="identityInput">Email Address</label>
-                    <input class="form-input" id="identityInput" name="email" type="email"
+
+                    <label class="form-label"
+                           id="identityLabel"
+                           for="identityInput">
+                        Email Address
+                    </label>
+
+                    <input class="form-input"
+                           id="identityInput"
+                           name="email"
+                           type="email"
                            placeholder="john@example.com"
                            value="{{ (login_user_form.email.data if login_user_form.email else '') or (login_user_form.username.data if login_user_form.username else '') or '' }}"
-                           required autocomplete="email">
+                           required
+                           autocomplete="email">
+
                     {% if login_user_form.email and login_user_form.email.errors %}
+
                         {% for err in login_user_form.email.errors %}
+
                             <span class="field-error">{{ err }}</span>
+
                         {% endfor %}
+
                     {% endif %}
+
+
                     {% if login_user_form.username and login_user_form.username.errors %}
+
                         {% for err in login_user_form.username.errors %}
+
                             <span class="field-error">{{ err }}</span>
+
                         {% endfor %}
+
                     {% endif %}
+
                 </div>
+
+
+                <!-- Password -->
 
                 <div class="form-group">
-                    <label class="form-label" for="password">Password</label>
-                    <input class="form-input" id="password" name="password" type="password"
+
+                    <label class="form-label" for="password">
+                        Password
+                    </label>
+
+                    <input class="form-input"
+                           id="password"
+                           name="password"
+                           type="password"
                            placeholder="••••••••••••"
-                           required autocomplete="current-password">
+                           required
+                           autocomplete="current-password">
+
                     {% if login_user_form.password and login_user_form.password.errors %}
+
                         {% for err in login_user_form.password.errors %}
+
                             <span class="field-error">{{ err }}</span>
+
                         {% endfor %}
+
                     {% endif %}
+
                 </div>
+
+
+                <!-- Remember Me -->
 
                 <div class="form-row">
+
                     <label class="checkbox-label" for="remember">
-                        <input class="checkbox-input" type="checkbox" name="remember" id="remember" value="y"
+
+                        <input class="checkbox-input"
+                               type="checkbox"
+                               name="remember"
+                               id="remember"
+                               value="y"
                                {% if login_user_form.remember and login_user_form.remember.data %}checked{% endif %}>
+
                         <span>Remember me</span>
+
                     </label>
+
                 </div>
 
-                <button type="submit" class="btn-auth">Log In</button>
+
+                <!-- Submit Button -->
+
+                <button type="submit" class="btn-auth">
+                    Log In
+                </button>
+
             </form>
 
+
+            <!-- Registration Link -->
+
             <div class="auth-footer">
-                Don't have an account? <a href="{{ url_for('security.register') }}" class="auth-link">Sign up</a>
+
+                Don't have an account?
+
+                <a href="{{ url_for('security.register') }}" class="auth-link">
+                    Sign up
+                </a>
+
             </div>
+
         </div>
+
     </div>
+
+
+    <!-- Footer -->
+
+    <footer style="text-align: center; padding: 25px;">
+
+        <p>&copy; 2026 Call-Ups Fantasy</p>
+
+        <div class="footer-legal-links">
+
+            <a href="{{ url_for('privacy_policy') }}">
+                Privacy Policy
+            </a>
+
+            <span>|</span>
+
+            <a href="{{ url_for('terms_of_service') }}">
+                Terms of Service
+            </a>
+
+        </div>
+
+    </footer>
+
+
+    <!-- JavaScript -->
 
     <script src="{{ url_for('static', filename='js/login.js') }}"></script>
 
-  <footer style="text-align: center; padding: 25px;">
-
-    <p>&copy; 2026 Call-Ups Fantasy</p>
-
-    <a href="{{ url_for('privacy_policy') }}" class="privacy-link">
-        Privacy Policy
-    </a>
-
-</footer>
-
-
 </body>
+
 </html>

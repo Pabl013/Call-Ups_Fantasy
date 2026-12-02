@@ -25,3 +25,25 @@
     margin-top: 0;
     font-size: inherit;
 }
+
+.footer-legal-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.footer-legal-links a {
+    color: #2997ff;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+.footer-legal-links a:hover {
+    color: white;
+}
+
+.footer-legal-links span {
+    color: #a1aab8;
+}
