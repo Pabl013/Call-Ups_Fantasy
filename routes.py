@@ -33,8 +33,11 @@ from services.draft_service import (
     save_league_draft_state,
 )
 from services.football_api import (
+    enrich_team_summary_with_weekly_matches,
+    evaluate_league_weekly_state,
     get_draft_pool_for_chosen_leagues,
     get_first_division_leagues,
+    lock_user_player_match,
     playerRequest,
 )
 from services.league_service import (
@@ -89,12 +92,15 @@ def index():
 def team_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
     team_summary = build_user_team_view(active_league)
+    enrich_team_summary_with_weekly_matches(team_summary, active_league)
+    weekly_state = team_summary.get("weekly_state") or evaluate_league_weekly_state(active_league)
 
     return render_template(
         "team.html",
         user_leagues=user_leagues,
         user_league=active_league,
         team_summary=team_summary,
+        weekly_state=weekly_state,
         active_tab="team",
     )
 
@@ -163,6 +169,30 @@ def api_recruit_player():
     return jsonify(result)
 
 
+@auth_required()
+def api_lock_player_match():
+    active_league, _ = resolve_user_active_league(current_user)
+    payload = request.get_json(silent=True) or {}
+    requested_code = str(payload.get("league_code") or (active_league.get("code") if active_league else "")).strip()
+    raw_pid = payload.get("player_id")
+    match_key = str(payload.get("match_key") or "").strip()
+
+    if not requested_code:
+        return jsonify({"error": "No active league selected."}), 400
+    if raw_pid is None or not match_key:
+        return jsonify({"error": "Missing player or match selection."}), 400
+
+    try:
+        target_pid = int(raw_pid)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid player ID."}), 400
+
+    result, err_msg = lock_user_player_match(requested_code, current_user, target_pid, match_key)
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
+    return jsonify(result)
+
+
 # ---------------------------------------------------------------------------
 # League Management Routes
 # ---------------------------------------------------------------------------
@@ -170,14 +200,16 @@ def api_recruit_player():
 @auth_required()
 def leagues_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
-    league_cards = [
-        {
+    league_cards = []
+    for lg in user_leagues:
+        ts = build_user_team_view(lg)
+        ws = evaluate_league_weekly_state(lg)
+        league_cards.append({
             "league": lg,
             "is_active": bool(active_league and str(lg["code"]) == str(active_league["code"])),
-            "team_summary": build_user_team_view(lg),
-        }
-        for lg in user_leagues
-    ]
+            "team_summary": ts,
+            "weekly_state": ws,
+        })
 
     return render_template(
         "leagues.html",
@@ -536,6 +568,7 @@ def register_routes(app: Flask) -> None:
     # Dashboard, Team & Player Scouting
     app.add_url_rule("/home", view_func=index, methods=["GET", "POST"])
     app.add_url_rule("/team", view_func=team_page)
+    app.add_url_rule("/api/team/lock-match", view_func=api_lock_player_match, methods=["POST"])
     app.add_url_rule("/players", view_func=players_page, methods=["GET", "POST"])
     app.add_url_rule("/api/players/search", view_func=api_player_search)
     app.add_url_rule("/api/players/recruit", view_func=api_recruit_player, methods=["POST"])

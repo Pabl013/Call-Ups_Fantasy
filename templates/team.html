@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>My Team — Call-Ups Fantasy</title>
 
     <!-- Fonts -->
@@ -108,9 +109,9 @@
                             <span class="roster-player-sub">XI {{ team_summary.drafted_count }}/11 &bull; Bench {{ team_summary.bench_count }}/5 &bull; Taxi {{ team_summary.taxi_count }}/3</span>
                         </div>
                         <div class="team-stat-tile">
-                            <span class="metric-label">Projected Points</span>
-                            <span class="metric-value" style="color: #5eb0ff;">{{ "%.1f"|format(team_summary.total_proj_pts) }} pts</span>
-                            <span class="roster-player-sub">Combined Starting XI</span>
+                            <span class="metric-label">Weekly Total</span>
+                            <span id="summaryWeeklyPtsVal" class="metric-value" style="color: #ffd60a;">{{ weekly_state.user_weekly_points }} pts</span>
+                            <span id="summaryWeeklyPtsSub" class="roster-player-sub">{{ weekly_state.user_locked_count }}/{{ team_summary.total_slots }} XI Locked &bull; {{ "%.1f"|format(team_summary.total_proj_pts) }} Proj</span>
                         </div>
                         <div class="team-stat-tile">
                             <span class="metric-label">Positional Slots</span>
@@ -127,7 +128,7 @@
                     </div>
                 </div>
 
-                {% macro render_player_tile(item, fallback_theme) %}
+                {% macro render_player_tile(item, fallback_theme, is_starting_xi=false) %}
                     {% set p = item.player %}
                     {% set p_pos = p.pos_code or item.pos_code %}
                     {% if p_pos == 'ATT' %}
@@ -143,7 +144,18 @@
                     {% endif %}
                     {% set name_parts = (p.name or 'P').split(' ') %}
                     {% set initials = (name_parts[0][0] ~ (name_parts[-1][0] if name_parts|length > 1 else ''))|upper %}
-                    <li class="squad-player-tile">
+                    {% set lock_ns = namespace(has_lockable=false) %}
+                    {% for d in (p.week_schedule or []) %}
+                        {% for m_chk in (d.matches or []) %}
+                            {% if m_chk.can_lock %}{% set lock_ns.has_lockable = true %}{% endif %}
+                        {% endfor %}
+                    {% endfor %}
+                    <li
+                        class="squad-player-tile{% if p.is_week_locked %} player-week-locked{% endif %}"
+                        data-player-id="{{ p.id }}"
+                        data-player-name="{{ p.name }}"
+                        data-starting-xi="{{ '1' if is_starting_xi else '0' }}"
+                    >
                         <div class="squad-tile-top">
                             <div class="player-avatar-wrap squad-avatar {{ tile_theme }}">
                                 {% if p.photo %}
@@ -159,14 +171,24 @@
                                     <div class="player-avatar-initials">{{ initials }}</div>
                                 {% endif %}
                             </div>
-                            <div class="squad-tile-tags">
-                                <span class="squad-slot-chip">{{ item.slot }}{% if item.pos_code in ['BENCH', 'TAXI'] and p.pos_code %} &bull; {{ p.pos_code }}{% endif %}</span>
-                                {% if item.acquired_via == 'players_tab' %}
-                                    <span class="squad-acquired-tag">Recruited</span>
-                                {% elif item.pick_label %}
-                                    <span class="squad-acquired-tag">Pick {{ item.pick_label }}</span>
-                                {% endif %}
-                            </div>
+
+                            {% if is_starting_xi %}
+                                <div class="squad-tile-tags">
+                                    {% if p.is_week_locked and p.locked_match %}
+                                        <span class="squad-lock-chip is-locked" data-player-lock-badge>
+                                            Locked &bull; {{ p.locked_match.points }} pts
+                                        </span>
+                                    {% elif lock_ns.has_lockable %}
+                                        <span class="squad-lock-chip is-ready" data-player-lock-badge>
+                                            Select Game
+                                        </span>
+                                    {% else %}
+                                        <span class="squad-lock-chip is-waiting" data-player-lock-badge>
+                                            Awaiting Kickoff
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
                         </div>
 
                         <div class="squad-player-info">
@@ -177,26 +199,71 @@
                             </span>
                         </div>
 
-                        <div class="squad-tile-stats">
-                            <div class="squad-tile-stat">
-                                <span class="micro-label">CONTRACT</span>
-                                <span class="squad-stat-contract">{{ p.contract_label or '$10.0M' }}</span>
-                            </div>
-                            <div class="squad-tile-stat">
-                                <span class="micro-label">PROJ PTS</span>
-                                <span class="squad-stat-pts">{{ "%.1f"|format(p.proj_pts or 0) }}</span>
+                        <div class="squad-week-schedule" aria-label="Weekly matches">
+                            {% set default_days = [
+                                {'day_short': 'MON', 'day_name': 'Monday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'TUE', 'day_name': 'Tuesday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'WED', 'day_name': 'Wednesday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'THU', 'day_name': 'Thursday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'FRI', 'day_name': 'Friday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'SAT', 'day_name': 'Saturday', 'date_label': '', 'is_today': false, 'matches': []},
+                                {'day_short': 'SUN', 'day_name': 'Sunday', 'date_label': '', 'is_today': false, 'matches': []},
+                            ] %}
+                            <div class="squad-week-grid">
+                                {% for day in (p.week_schedule or default_days) %}
+                                    {% set has_match = day.matches and (day.matches|length > 0) %}
+                                    {% set primary_match = day.matches[0] if has_match else none %}
+                                    {% set tooltip_text = (day.matches | map(attribute='tooltip') | join(' • ')) if has_match else (day.day_name ~ ((' • ' ~ day.date_label) if day.date_label else '') ~ ' — No match') %}
+                                    <div
+                                        class="squad-day-tile{% if has_match %} has-match {% if primary_match.is_home %}is-home{% else %}is-away{% endif %}{% if primary_match.is_passed %} is-passed{% endif %}{% if primary_match.can_lock %} can-lock{% endif %}{% if primary_match.is_locked %} is-locked-in{% endif %}{% if primary_match.is_locked_out %} is-locked-out{% endif %}{% if primary_match.is_passed and not is_starting_xi %} is-reserve-passed{% endif %}{% else %} no-match{% endif %}{% if day.is_today %} is-today{% endif %}"
+                                        {% if has_match %}
+                                            data-tooltip="{{ tooltip_text }}"
+                                            data-base-tooltip="{{ primary_match.base_tooltip or primary_match.tooltip }}"
+                                            data-stat-summary="{{ primary_match.stat_summary or '' }}"
+                                            data-is-passed="{{ '1' if primary_match.is_passed else '0' }}"
+                                            data-lock-player-id="{{ p.id }}"
+                                            data-lock-match-key="{{ primary_match.match_key }}"
+                                            data-lock-day="{{ day.day_short }}"
+                                            data-lock-tag="{{ primary_match.tag }}"
+                                            {% if primary_match.points is not none %}data-lock-pts="{{ primary_match.points }}"{% endif %}
+                                            {% if primary_match.can_lock %}role="button"{% endif %}
+                                            tabindex="0"
+                                        {% else %}
+                                            title="{{ tooltip_text }}"
+                                        {% endif %}
+                                        aria-label="{{ tooltip_text }}"
+                                    >
+                                        <span class="squad-day-label">{{ day.day_short }}</span>
+                                        {% if has_match %}
+                                            {% for m in day.matches %}
+                                                <span class="squad-day-match">{{ m.tag }}</span>
+                                                {% if m.is_passed and m.points is not none %}
+                                                    <span class="squad-day-pts{% if m.points >= 7 %} pts-high{% elif m.points < 0 %} pts-neg{% endif %}">
+                                                        {{ m.points }} pts
+                                                    </span>
+                                                {% endif %}
+                                            {% endfor %}
+                                        {% else %}
+                                            <span class="squad-day-empty">&mdash;</span>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
                             </div>
                         </div>
                     </li>
                 {% endmacro %}
 
                 <!-- Drafted / Recruited Players — one big card holding the four position cards + Bench + Taxi Squad -->
-                <section class="bento-card squad-board-card">
+                <section id="squadBoardSection" class="bento-card squad-board-card" data-league-code="{{ user_league.code }}">
                     <div class="results-toolbar">
                         <div class="results-count-wrap">
                             <h3 class="results-heading">Signed Squad Players</h3>
                             <span id="teamPlayersCountBadge" class="results-count-badge">
                                 {{ team_summary.signed_squad_count }} {{ 'Player' if team_summary.signed_squad_count == 1 else 'Players' }} Signed
+                            </span>
+                            <span id="boardWeeklyTotalBadge" class="weekly-total-pill">
+                                Weekly Total: <strong id="boardWeeklyTotalPts">{{ weekly_state.user_weekly_points }} pts</strong>
+                                <span id="boardWeeklyLockedSub" class="weekly-total-sub">({{ weekly_state.user_locked_count }}/{{ team_summary.total_slots }} XI Locked)</span>
                             </span>
                         </div>
 
@@ -214,6 +281,11 @@
                     </div>
 
                     {% if team_summary.signed_squad_count > 0 %}
+                        <div class="lock-mode-hint">
+                            <span>Click any completed <strong>Starting XI</strong> match tile to lock that performance into your weekly total ({{ weekly_state.week_label }}). Once locked, a player's other matches this week cannot be selected.</span>
+                            <span id="lockFeedbackBanner" class="lock-feedback-toast" style="display: none;" role="status" aria-live="polite"></span>
+                        </div>
+
                         {% set position_groups = [
                             {'code': 'ATT', 'label': 'Attackers', 'singular': 'Attacker', 'theme': 'pos-attacker', 'limit': 3},
                             {'code': 'MID', 'label': 'Midfielders', 'singular': 'Midfielder', 'theme': 'pos-midfielder', 'limit': 3},
@@ -251,7 +323,7 @@
                                     <ul class="squad-player-list">
                                         {% for item in team_summary.drafted_players %}
                                             {% if (item.player.pos_code or item.pos_code) == group.code %}
-                                                {{ render_player_tile(item, group.theme) }}
+                                                {{ render_player_tile(item, group.theme, true) }}
                                             {% endif %}
                                         {% endfor %}
 
@@ -355,6 +427,49 @@
                             </a>
                         </div>
                     {% endif %}
+                </section>
+
+                <!-- Weekly League Scoreboard (User + AI Bots) -->
+                <section class="bento-card weekly-standings-card" style="margin-bottom: 2.5rem;">
+                    <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem; margin-bottom: 1.1rem;">
+                        <div>
+                            <span class="card-tag tag-purple">Weekly Scoreboard &bull; {{ weekly_state.week_label }}</span>
+                            <h3 style="font-size: 1.5rem; margin-bottom: 0.2rem;">League Weekly Totals</h3>
+                            <p style="font-size: 0.92rem;">Sum of each club's locked Starting XI match scores this week. AI bots lock a player's game when it scores 7+ pts or it's their last game of the week.</p>
+                        </div>
+                    </div>
+                    <div class="roster-sheet-wrap">
+                        <table class="roster-sheet-table weekly-standings-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Club</th>
+                                    <th>XI Locked</th>
+                                    <th>Top Locked Pick</th>
+                                    <th>Weekly Pts</th>
+                                </tr>
+                            </thead>
+                            <tbody id="weeklyStandingsBody">
+                                {% for row in weekly_state.weekly_standings %}
+                                    <tr class="{% if row.is_user %}is-user-row{% endif %}" data-team-id="{{ row.team_id }}">
+                                        <td class="standings-rank">{{ row.rank }}</td>
+                                        <td>
+                                            <div class="roster-player-main">{% if row.is_user %}YOU &bull; {% endif %}{{ row.team_name }}</div>
+                                            <div class="roster-player-sub">{{ 'Manager' if row.is_user else 'AI Bot' }}</div>
+                                        </td>
+                                        <td class="roster-player-sub">{{ row.locked_count }}/{{ row.total_xi_slots }}</td>
+                                        <td class="roster-player-sub">
+                                            {% if row.locked_picks %}
+                                                {% set top = row.locked_picks[0] %}
+                                                {{ top.player_name }} &bull; {{ top.day_short }} {{ top.tag }} ({{ top.points }} pts)
+                                            {% else %}&mdash;{% endif %}
+                                        </td>
+                                        <td class="standings-pts">{{ row.weekly_points }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
 
                 <!-- Full 19-Slot Squad Blueprint Sheet (Starting XI + Bench + Taxi Squad) -->
@@ -468,6 +583,182 @@
                     }
                 });
             });
+
+            const boardEl = document.getElementById('squadBoardSection');
+            const leagueCode = boardEl ? boardEl.getAttribute('data-league-code') : '';
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+            const totalSlots = {{ team_summary.total_slots }};
+            const totalProjPts = '{{ "%.1f"|format(team_summary.total_proj_pts) }}';
+
+            const summaryPtsEl = document.getElementById('summaryWeeklyPtsVal');
+            const summarySubEl = document.getElementById('summaryWeeklyPtsSub');
+            const boardPtsEl = document.getElementById('boardWeeklyTotalPts');
+            const boardSubEl = document.getElementById('boardWeeklyLockedSub');
+            const standingsBody = document.getElementById('weeklyStandingsBody');
+            const feedbackBanner = document.getElementById('lockFeedbackBanner');
+            let feedbackTimer = null;
+
+            function escHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function showFeedback(msg, isError) {
+                if (!feedbackBanner) return;
+                feedbackBanner.textContent = msg;
+                feedbackBanner.classList.toggle('is-error', Boolean(isError));
+                feedbackBanner.style.display = 'inline-flex';
+                if (feedbackTimer) clearTimeout(feedbackTimer);
+                feedbackTimer = setTimeout(() => {
+                    feedbackBanner.style.display = 'none';
+                }, 4200);
+            }
+
+            function renderStandings(standings) {
+                if (!standingsBody || !Array.isArray(standings)) return;
+                standingsBody.innerHTML = standings.map(row => {
+                    const top = (row.locked_picks && row.locked_picks.length > 0) ? row.locked_picks[0] : null;
+                    const topHtml = top
+                        ? `${escHtml(top.player_name)} &bull; ${escHtml(top.day_short)} ${escHtml(top.tag)} (${top.points} pts)`
+                        : '&mdash;';
+                    return `
+                        <tr class="${row.is_user ? 'is-user-row' : ''}" data-team-id="${escHtml(row.team_id)}">
+                            <td class="standings-rank">${row.rank}</td>
+                            <td>
+                                <div class="roster-player-main">${row.is_user ? 'YOU &bull; ' : ''}${escHtml(row.team_name)}</div>
+                                <div class="roster-player-sub">${row.is_user ? 'Manager' : 'AI Bot'}</div>
+                            </td>
+                            <td class="roster-player-sub">${row.locked_count}/${row.total_xi_slots}</td>
+                            <td class="roster-player-sub">${topHtml}</td>
+                            <td class="standings-pts">${row.weekly_points}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            async function handleMatchLock(dayTile) {
+                if (!dayTile || !dayTile.classList.contains('can-lock') || dayTile.dataset.locking === '1') {
+                    return;
+                }
+                const playerId = dayTile.getAttribute('data-lock-player-id');
+                const matchKey = dayTile.getAttribute('data-lock-match-key');
+                if (!playerId || !matchKey) return;
+
+                dayTile.dataset.locking = '1';
+                dayTile.classList.add('is-locking');
+
+                try {
+                    const resp = await fetch('{{ url_for("api_lock_player_match") }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken,
+                        },
+                        body: JSON.stringify({
+                            league_code: leagueCode,
+                            player_id: parseInt(playerId, 10),
+                            match_key: matchKey,
+                        }),
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || data.error) {
+                        showFeedback(data.error || 'Unable to lock match.', true);
+                        dayTile.dataset.locking = '0';
+                        dayTile.classList.remove('is-locking');
+                        return;
+                    }
+
+                    const locked = data.locked || {};
+                    const ws = data.weekly_state || {};
+                    const playerCard = dayTile.closest('.squad-player-tile');
+
+                    if (playerCard) {
+                        playerCard.classList.add('player-week-locked');
+                        const lockChip = playerCard.querySelector('[data-player-lock-badge]');
+                        if (lockChip) {
+                            lockChip.className = 'squad-lock-chip is-locked';
+                            lockChip.innerHTML = `Locked &bull; ${locked.points} pts`;
+                        }
+
+                        playerCard.querySelectorAll('.squad-day-tile.has-match').forEach(tile => {
+                            const isChosen = tile === dayTile;
+                            tile.classList.remove('can-lock', 'is-locking');
+                            tile.removeAttribute('role');
+                            tile.dataset.locking = '0';
+
+                            const baseTip = tile.getAttribute('data-base-tooltip') || '';
+                            const statSum = tile.getAttribute('data-stat-summary') || '';
+                            const tilePts = tile.getAttribute('data-lock-pts');
+                            const isPassed = tile.getAttribute('data-is-passed') === '1';
+
+                            if (isChosen) {
+                                tile.classList.add('is-locked-in');
+                                const ptsWord = Math.abs(locked.points) === 1 ? 'pt' : 'pts';
+                                const newTip = `${baseTip} • ${locked.points} ${ptsWord}${statSum ? ' (' + statSum + ')' : ''} • LOCKED IN`;
+                                tile.setAttribute('data-tooltip', newTip);
+                                tile.setAttribute('aria-label', newTip);
+                            } else {
+                                tile.classList.add('is-locked-out');
+                                let newTip = baseTip;
+                                if (isPassed && tilePts !== null && tilePts !== '') {
+                                    const pNum = parseInt(tilePts, 10);
+                                    const ptsWord = Math.abs(pNum) === 1 ? 'pt' : 'pts';
+                                    newTip = `${baseTip} • ${pNum} ${ptsWord}${statSum ? ' (' + statSum + ')' : ''}`;
+                                }
+                                newTip = `${newTip} • Locked out (${locked.day_short} locked)`;
+                                tile.setAttribute('data-tooltip', newTip);
+                                tile.setAttribute('aria-label', newTip);
+                            }
+                        });
+                    }
+
+                    if (summaryPtsEl && typeof ws.user_weekly_points === 'number') {
+                        summaryPtsEl.textContent = `${ws.user_weekly_points} pts`;
+                    }
+                    if (summarySubEl && typeof ws.user_locked_count === 'number') {
+                        summarySubEl.innerHTML = `${ws.user_locked_count}/${totalSlots} XI Locked &bull; ${totalProjPts} Proj`;
+                    }
+                    if (boardPtsEl && typeof ws.user_weekly_points === 'number') {
+                        boardPtsEl.textContent = `${ws.user_weekly_points} pts`;
+                    }
+                    if (boardSubEl && typeof ws.user_locked_count === 'number') {
+                        boardSubEl.textContent = `(${ws.user_locked_count}/${totalSlots} XI Locked)`;
+                    }
+                    if (ws.weekly_standings) {
+                        renderStandings(ws.weekly_standings);
+                    }
+
+                    const signPrefix = locked.points >= 0 ? `+${locked.points}` : `${locked.points}`;
+                    showFeedback(`Locked ${locked.player_name} (${locked.day_short} ${locked.tag}): ${signPrefix} pts added to weekly total!`, false);
+                } catch (err) {
+                    showFeedback('Network error while locking match. Please try again.', true);
+                    dayTile.dataset.locking = '0';
+                    dayTile.classList.remove('is-locking');
+                }
+            }
+
+            if (boardEl) {
+                boardEl.addEventListener('click', (ev) => {
+                    const dayTile = ev.target.closest('.squad-day-tile.can-lock');
+                    if (dayTile) {
+                        ev.preventDefault();
+                        handleMatchLock(dayTile);
+                    }
+                });
+                boardEl.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Enter' || ev.key === ' ') {
+                        const dayTile = ev.target.closest('.squad-day-tile.can-lock');
+                        if (dayTile) {
+                            ev.preventDefault();
+                            handleMatchLock(dayTile);
+                        }
+                    }
+                });
+            }
         })();
     </script>
     {% endif %}

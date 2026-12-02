@@ -1,6 +1,6 @@
 import copy
 
-from flask import request, session
+from flask import has_request_context, request, session
 from flask_security import current_user
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -336,7 +336,8 @@ def save_league_draft_state(league_code: str, draft_state: dict) -> None:
             flag_modified(dbl, "teams")
         db.session.commit()
 
-    session.pop("league_config", None)
+    if has_request_context():
+        session.pop("league_config", None)
 
 
 def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_reset: bool = False) -> dict:

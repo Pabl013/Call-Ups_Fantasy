@@ -6,7 +6,6 @@ ToDo List
     ToDo:
     - Contracts system
     - trade page and system
-    - weekly player games
 - Home Page:
   - My team page
     - ~~team with starting XI, bench, taxi squad~~

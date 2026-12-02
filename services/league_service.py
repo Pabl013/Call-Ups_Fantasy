@@ -325,12 +325,23 @@ def get_user_leagues(user) -> list[dict]:
                 for i in range(1, bot_count + 1)
             ]
 
+        def _ds_progress_key(ds_obj: dict) -> tuple[int, int, int]:
+            locks_root = ds_obj.get("weekly_locks") if isinstance(ds_obj.get("weekly_locks"), dict) else {}
+            lock_total = sum(
+                len(t_map)
+                for wk_map in locks_root.values() if isinstance(wk_map, dict)
+                for t_map in wk_map.values() if isinstance(t_map, dict)
+            )
+            return (
+                int(ds_obj.get("current_pick_index") or 0),
+                len(ds_obj.get("post_draft_signings") or []),
+                lock_total,
+            )
+
         db_ds = dbl.draft_state if isinstance(dbl.draft_state, dict) else None
         json_ds = json_entry.get("draft_state") if isinstance(json_entry.get("draft_state"), dict) else None
         if db_ds and json_ds:
-            db_progress = (int(db_ds.get("current_pick_index") or 0), len(db_ds.get("post_draft_signings") or []))
-            json_progress = (int(json_ds.get("current_pick_index") or 0), len(json_ds.get("post_draft_signings") or []))
-            draft_state = copy.deepcopy(json_ds if json_progress > db_progress else db_ds)
+            draft_state = copy.deepcopy(json_ds if _ds_progress_key(json_ds) > _ds_progress_key(db_ds) else db_ds)
         else:
             draft_state = copy.deepcopy(db_ds or json_ds)
         rosters_map = draft_state.get("rosters") if isinstance(draft_state, dict) else None

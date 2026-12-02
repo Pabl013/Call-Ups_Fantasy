@@ -50,6 +50,7 @@
                     {% for item in league_cards %}
                         {% set lg = item.league %}
                         {% set summary = item.team_summary %}
+                        {% set ws = item.weekly_state %}
                         <article class="bento-card league-directory-card {% if item.is_active %}is-active-league{% endif %}">
                             <div>
                                 <div class="flex justify-between items-center" style="gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem;">
@@ -80,10 +81,24 @@
                                     &bull; <strong>{{ lg.bot_count + 1 }}</strong> Total Teams ({{ lg.bot_count }} AI {{ 'Bot' if lg.bot_count == 1 else 'Bots' }})
                                 </p>
                                 <p style="margin-top: 0.3rem; font-size: 0.9rem; color: #d1d1d6;">
-                                    Available Budget: <strong style="color: #5ef27e;">{{ summary.remaining_budget_label }}</strong> / {{ summary.max_budget_label }} Max ({{ summary.placeholder_contract_label }} per player)
+                                    Weekly Total ({{ ws.week_label }}): <strong style="color: #ffd60a;">{{ ws.user_weekly_points }} pts</strong> ({{ ws.user_locked_count }}/{{ ws.total_xi_slots }} XI Locked &bull; Rank #{{ ws.user_rank }}/{{ ws.total_teams }})
+                                </p>
+                                <p style="margin-top: 0.25rem; font-size: 0.88rem; color: #a1a1a6;">
+                                    Available Budget: <strong style="color: #5ef27e;">{{ summary.remaining_budget_label }}</strong> / {{ summary.max_budget_label }} Max
                                 </p>
 
-                                {% if lg.teams %}
+                                {% if ws and ws.weekly_standings %}
+                                    <div style="margin-top: 1rem;">
+                                        <span class="mini-section-label">Weekly Club Standings ({{ ws.weekly_standings|length }})</span>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">
+                                            {% for st in ws.weekly_standings %}
+                                                <span class="club-pill {% if st.is_user %}club-pill-you{% endif %}">
+                                                    #{{ st.rank }} {% if st.is_user %}YOU &bull; {% endif %}{{ st.team_name }} &bull; <strong class="club-pill-pts">{{ st.weekly_points }} pts</strong>
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% elif lg.teams %}
                                     <div style="margin-top: 1rem;">
                                         <span class="mini-section-label">League Clubs ({{ lg.teams|length }})</span>
                                         <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">

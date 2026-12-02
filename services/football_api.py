@@ -1,3 +1,6 @@
+from datetime import date, datetime, timedelta
+import hashlib
+import re
 import unicodedata
 import requests
 
@@ -13,6 +16,13 @@ from constants import (
 )
 from services.cache_service import cache_load, get_cached, set_cached
 from services.league_service import normalize_chosen_leagues
+from services.scoring_service import (
+    calculate_match_fantasy_points,
+    fetch_fixture_player_stats_cached,
+    generate_deterministic_match_score,
+    normalize_pos_code,
+    score_deterministic_player_match,
+)
 
 
 def _league_sort_key(league: dict) -> tuple[str, str]:
@@ -436,3 +446,1326 @@ def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: i
     for rank_idx, player in enumerate(combined, start=1):
         player["rank"] = rank_idx
     return combined
+
+
+# ---------------------------------------------------------------------------
+# Weekly Squad Player Fixtures (Mon–Sun) with API-Football + Cached Fallback
+# ---------------------------------------------------------------------------
+
+WEEKDAY_SPECS: list[tuple[int, str, str]] = [
+    (0, "MON", "Monday"),
+    (1, "TUE", "Tuesday"),
+    (2, "WED", "Wednesday"),
+    (3, "THU", "Thursday"),
+    (4, "FRI", "Friday"),
+    (5, "SAT", "Saturday"),
+    (6, "SUN", "Sunday"),
+]
+
+_PHOTO_PLAYER_ID_RE = re.compile(r"/players/(\d+)\.png")
+
+_NON_CLUB_ROLE_TOKENS = {
+    "recruited call-up",
+    "players tab",
+    "post-draft call-up",
+    "call-up",
+    "international",
+}
+
+_CLUB_CANONICAL_ALIASES: dict[str, str] = {
+    "psg": "paris saint germain",
+    "paris saint germain": "paris saint germain",
+    "paris st germain": "paris saint germain",
+    "fc bayern munchen": "bayern munich",
+    "bayern munchen": "bayern munich",
+    "bayern munich": "bayern munich",
+    "bayer 04 leverkusen": "bayer leverkusen",
+    "bayer leverkusen": "bayer leverkusen",
+    "borussia monchengladbach": "borussia monchengladbach",
+    "borussia mgladbach": "borussia monchengladbach",
+    "rb leipzig": "rb leipzig",
+    "vfb stuttgart": "vfb stuttgart",
+    "inter": "inter milan",
+    "internazionale": "inter milan",
+    "fc internazionale": "inter milan",
+    "inter milan": "inter milan",
+    "milan": "ac milan",
+    "ac milan": "ac milan",
+    "atletico madrid": "atletico madrid",
+    "club atletico de madrid": "atletico madrid",
+    "athletic club": "athletic club",
+    "athletic bilbao": "athletic club",
+    "fc barcelona": "barcelona",
+    "barcelona": "barcelona",
+    "barcelona sc": "barcelona sc",
+    "tottenham": "tottenham",
+    "tottenham hotspur": "tottenham",
+    "newcastle": "newcastle",
+    "newcastle united": "newcastle",
+    "manchester city": "manchester city",
+    "man city": "manchester city",
+    "manchester united": "manchester united",
+    "man united": "manchester united",
+    "wolverhampton": "wolves",
+    "wolverhampton wanderers": "wolves",
+    "wolves": "wolves",
+    "brighton": "brighton",
+    "brighton and hove albion": "brighton",
+    "west ham": "west ham",
+    "west ham united": "west ham",
+    "nottingham forest": "nottingham forest",
+    "psv": "psv eindhoven",
+    "psv eindhoven": "psv eindhoven",
+    "sporting cp": "sporting cp",
+    "sporting lisbon": "sporting cp",
+    "fc porto": "fc porto",
+    "porto": "fc porto",
+    "sl benfica": "benfica",
+    "benfica": "benfica",
+    "as monaco": "monaco",
+    "monaco": "monaco",
+    "olympique marseille": "marseille",
+    "marseille": "marseille",
+    "olympique lyonnais": "lyon",
+    "lyon": "lyon",
+    "losc lille": "lille",
+    "lille": "lille",
+    "ogc nice": "nice",
+    "nice": "nice",
+    "atletico mineiro": "atletico mineiro",
+    "atletico mg": "atletico mineiro",
+    "sao paulo": "sao paulo",
+    "tigres uanl": "tigres uanl",
+    "tigres": "tigres uanl",
+    "club america": "club america",
+    "america": "club america",
+    "cf monterrey": "monterrey",
+    "monterrey": "monterrey",
+    "inter miami": "inter miami",
+    "inter miami cf": "inter miami",
+    "los angeles fc": "lafc",
+    "lafc": "lafc",
+    "la galaxy": "la galaxy",
+    "los angeles galaxy": "la galaxy",
+    "independiente del valle": "independiente del valle",
+    "ldu quito": "ldu quito",
+    "liga de quito": "ldu quito",
+}
+
+_CLUB_SHORT_CODES: dict[str, str] = {
+    "arsenal": "ARS",
+    "aston villa": "AVL",
+    "bournemouth": "BOU",
+    "brentford": "BRE",
+    "brighton": "BHA",
+    "chelsea": "CHE",
+    "crystal palace": "CRY",
+    "everton": "EVE",
+    "fulham": "FUL",
+    "liverpool": "LIV",
+    "manchester city": "MCI",
+    "manchester united": "MUN",
+    "newcastle": "NEW",
+    "nottingham forest": "NFO",
+    "tottenham": "TOT",
+    "west ham": "WHU",
+    "wolves": "WOL",
+    "real madrid": "RMA",
+    "barcelona": "BAR",
+    "atletico madrid": "ATM",
+    "athletic club": "ATH",
+    "villarreal": "VIL",
+    "real sociedad": "RSO",
+    "real betis": "BET",
+    "sevilla": "SEV",
+    "valencia": "VAL",
+    "girona": "GIR",
+    "las palmas": "LPA",
+    "celta vigo": "CEL",
+    "bayern munich": "BAY",
+    "bayer leverkusen": "B04",
+    "borussia dortmund": "BVB",
+    "rb leipzig": "RBL",
+    "vfb stuttgart": "VFB",
+    "borussia monchengladbach": "BMG",
+    "eintracht frankfurt": "SGE",
+    "sc freiburg": "SCF",
+    "vfl wolfsburg": "WOB",
+    "inter milan": "INT",
+    "ac milan": "MIL",
+    "juventus": "JUV",
+    "napoli": "NAP",
+    "as roma": "ROM",
+    "roma": "ROM",
+    "lazio": "LAZ",
+    "ss lazio": "LAZ",
+    "atalanta": "ATA",
+    "fiorentina": "FIO",
+    "bologna": "BOL",
+    "paris saint germain": "PSG",
+    "lille": "LIL",
+    "marseille": "OM",
+    "lyon": "OL",
+    "monaco": "MON",
+    "nice": "NIC",
+    "lens": "LEN",
+    "rc lens": "LEN",
+    "rennes": "REN",
+    "palmeiras": "PAL",
+    "flamengo": "FLA",
+    "botafogo": "BOT",
+    "atletico mineiro": "CAM",
+    "fluminense": "FLU",
+    "corinthians": "COR",
+    "sao paulo": "SAO",
+    "gremio": "GRE",
+    "internacional": "SCI",
+    "independiente del valle": "IDV",
+    "ldu quito": "LDU",
+    "barcelona sc": "BSC",
+    "emelec": "EME",
+    "universidad catolica": "UCA",
+    "aucas": "AUC",
+    "inter miami": "MIA",
+    "lafc": "LAF",
+    "la galaxy": "LAG",
+    "columbus crew": "CLB",
+    "fc cincinnati": "CIN",
+    "seattle sounders": "SEA",
+    "new york city fc": "NYC",
+    "psv eindhoven": "PSV",
+    "feyenoord": "FEY",
+    "ajax": "AJA",
+    "az alkmaar": "AZ",
+    "fc twente": "TWE",
+    "sporting cp": "SCP",
+    "benfica": "BEN",
+    "fc porto": "POR",
+    "sc braga": "BRA",
+    "tigres uanl": "TIG",
+    "club america": "AME",
+    "monterrey": "MTY",
+    "toluca": "TOL",
+    "cruz azul": "CAZ",
+    "guadalajara": "GUA",
+    "pumas unam": "PUM",
+}
+
+_LEAGUE_FALLBACK_CLUBS: dict[str, list[str]] = {
+    "39": ["Manchester City", "Arsenal", "Liverpool", "Chelsea", "Tottenham", "Manchester United", "Newcastle", "Aston Villa", "Brighton", "Fulham"],
+    "140": ["Real Madrid", "Barcelona", "Atlético Madrid", "Athletic Club", "Villarreal", "Real Sociedad", "Real Betis", "Sevilla", "Girona", "Las Palmas"],
+    "78": ["Bayern Munich", "Bayer Leverkusen", "Borussia Dortmund", "RB Leipzig", "VfB Stuttgart", "Eintracht Frankfurt", "Borussia Mönchengladbach", "SC Freiburg"],
+    "135": ["Inter Milan", "AC Milan", "Juventus", "Napoli", "Atalanta", "AS Roma", "Lazio", "Fiorentina"],
+    "61": ["Paris Saint Germain", "AS Monaco", "Lille", "Marseille", "Lyon", "Nice", "RC Lens", "Rennes"],
+    "71": ["Palmeiras", "Flamengo", "Botafogo", "Atlético Mineiro", "Fluminense", "Corinthians", "São Paulo", "Grêmio"],
+    "242": ["Independiente del Valle", "LDU Quito", "Barcelona SC", "Universidad Catolica", "Emelec", "Aucas"],
+    "253": ["Inter Miami", "LAFC", "LA Galaxy", "Columbus Crew", "FC Cincinnati", "Seattle Sounders"],
+    "88": ["PSV Eindhoven", "Feyenoord", "Ajax", "AZ Alkmaar", "FC Twente", "FC Utrecht"],
+    "94": ["Sporting CP", "Benfica", "FC Porto", "SC Braga", "Vitória SC", "Famalicão"],
+    "262": ["Club América", "Tigres UANL", "Monterrey", "Toluca", "Cruz Azul", "Guadalajara"],
+}
+
+
+def _fold_ascii(text: str | None) -> str:
+    folded = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii").lower()
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", folded)
+    return " ".join(cleaned.split())
+
+
+def _canonical_club_key(club_name: str | None) -> str:
+    norm = _fold_ascii(club_name)
+    if not norm:
+        return ""
+    return _CLUB_CANONICAL_ALIASES.get(norm, norm)
+
+
+def get_club_short_code(club_name: str | None) -> str:
+    canon = _canonical_club_key(club_name)
+    if canon in _CLUB_SHORT_CODES:
+        return _CLUB_SHORT_CODES[canon]
+    raw_norm = _fold_ascii(club_name)
+    if raw_norm in _CLUB_SHORT_CODES:
+        return _CLUB_SHORT_CODES[raw_norm]
+
+    skip_affixes = {"fc", "cf", "sc", "ac", "as", "cd", "ud", "rc", "rcd", "sv", "vfb", "vfl", "tsg", "club", "deportivo", "fk", "sk", "bk"}
+    tokens = [tok for tok in raw_norm.split() if tok and not tok.isdigit() and tok not in skip_affixes]
+    if not tokens:
+        tokens = [tok for tok in raw_norm.split() if tok]
+    if not tokens:
+        return "OPP"
+    if len(tokens) == 1:
+        return tokens[0][:3].upper()
+    if len(tokens) >= 3:
+        return "".join(t[0] for t in tokens[:3]).upper()
+    # Two words (e.g. "Crystal Palace" -> "CRY" or initials + second word letters)
+    first, second = tokens[0], tokens[1]
+    if len(first) <= 2:
+        return (first + second)[:3].upper()
+    return (first[:2] + second[0]).upper()
+
+
+def _deterministic_int(seed_text: str) -> int:
+    digest = hashlib.sha256(seed_text.encode("utf-8")).hexdigest()
+    return int(digest[:12], 16)
+
+
+def _build_curated_player_index() -> tuple[dict[int, tuple[str, str]], dict[str, tuple[str, str]], dict[str, str]]:
+    by_id: dict[int, tuple[str, str]] = {}
+    by_name: dict[str, tuple[str, str]] = {}
+    club_to_lid: dict[str, str] = {}
+    for lid, plist in CURATED_LEAGUE_PLAYERS.items():
+        for cp in plist:
+            role = cp.get("role") or ""
+            club = role.split("•", 1)[1].strip() if "•" in role else ""
+            if not club:
+                continue
+            pid = cp.get("id")
+            if isinstance(pid, int):
+                by_id[pid] = (club, str(lid))
+            pname = _fold_ascii(cp.get("name"))
+            if pname:
+                by_name[pname] = (club, str(lid))
+            club_to_lid[_canonical_club_key(club)] = str(lid)
+    for lid, clubs in _LEAGUE_FALLBACK_CLUBS.items():
+        for cl in clubs:
+            club_to_lid.setdefault(_canonical_club_key(cl), str(lid))
+    return by_id, by_name, club_to_lid
+
+
+def resolve_player_club_and_league(
+    player: dict,
+    league_name_by_id: dict[str, str],
+    default_league_id: str = "39",
+) -> tuple[str | None, str, str]:
+    """Return (club_name_or_none, league_id, league_name) for a squad player."""
+    by_id, by_name, club_to_lid = _build_curated_player_index()
+
+    known_league_names = {
+        _fold_ascii(lg.get("name")) for lg in FALLBACK_FIRST_DIVISION_LEAGUES if lg.get("name")
+    } | {
+        _fold_ascii(lname) for lname in league_name_by_id.values() if lname
+    } | {"liga pro", "post draft call up", "players tab"}
+
+    raw_pid = player.get("id")
+    orig_pid = None
+    if isinstance(raw_pid, int):
+        orig_pid = raw_pid
+    elif isinstance(raw_pid, str) and raw_pid.isdigit():
+        orig_pid = int(raw_pid)
+
+    photo_url = str(player.get("photo") or "")
+    m_photo = _PHOTO_PLAYER_ID_RE.search(photo_url)
+    photo_pid = int(m_photo.group(1)) if m_photo else None
+
+    curated_hit = (
+        (by_id.get(orig_pid) if orig_pid is not None else None)
+        or (by_id.get(photo_pid) if photo_pid is not None else None)
+        or by_name.get(_fold_ascii(player.get("name")))
+    )
+
+    role = str(player.get("role") or "")
+    role_club = None
+    if "•" in role:
+        candidate = role.split("•", 1)[1].strip()
+        cand_fold = _fold_ascii(candidate)
+        p_lname_fold = _fold_ascii(player.get("league_name"))
+        if (
+            candidate
+            and cand_fold not in _NON_CLUB_ROLE_TOKENS
+            and cand_fold != p_lname_fold
+            and cand_fold not in known_league_names
+        ):
+            role_club = candidate
+
+    club_name = role_club or (curated_hit[0] if curated_hit else None)
+    lid = str(player.get("league_id") or "").strip()
+    if not lid and curated_hit:
+        lid = curated_hit[1]
+    if not lid and club_name:
+        lid = club_to_lid.get(_canonical_club_key(club_name), "")
+    if not lid:
+        lid = default_league_id
+
+    lname = (
+        league_name_by_id.get(lid)
+        or (player.get("league_name") if _fold_ascii(player.get("league_name")) not in _NON_CLUB_ROLE_TOKENS | {"post draft call up"} else None)
+        or next((lg["name"] for lg in FALLBACK_FIRST_DIVISION_LEAGUES if str(lg["id"]) == lid), f"League {lid}")
+    )
+    return club_name, lid, lname
+
+
+def _fetch_league_weekly_fixtures_cached(
+    league_id: str,
+    week_start: date,
+    week_end: date,
+    skip_network: bool = False,
+) -> tuple[str, list[dict], bool]:
+    """
+    Fetch API-Football fixtures for a league across [week_start, week_end], cached in api_cache.json.
+    Returns (status, fixtures_list, api_plan_or_quota_blocked).
+    """
+    week_key = f"weekly_fixtures_v1:{league_id}:{week_start.isoformat()}"
+    cached = get_cached(week_key)
+    if isinstance(cached, dict) and "status" in cached:
+        return str(cached.get("status")), list(cached.get("fixtures") or []), cached.get("status") == "blocked"
+
+    if skip_network:
+        return "skipped", [], True
+
+    season_candidates = [week_start.year, week_start.year - 1]
+    for season in season_candidates:
+        try:
+            resp = requests.get(
+                f"{BASE_URL}/fixtures",
+                headers=HEADERS,
+                params={
+                    "league": league_id,
+                    "season": season,
+                    "from": week_start.isoformat(),
+                    "to": week_end.isoformat(),
+                },
+                timeout=5,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except requests.RequestException:
+            return "network_error", [], True
+
+        errors = payload.get("errors")
+        if errors:
+            # Plan / season / daily-limit restriction from API-Football
+            err_str = str(errors).lower()
+            if "plan" in err_str or "season" in err_str or "limit" in err_str or "requests" in err_str:
+                if season == season_candidates[-1] or "limit" in err_str or "requests" in err_str or "plan" in err_str:
+                    set_cached(week_key, {"status": "blocked", "fixtures": []})
+                    return "blocked", [], True
+            continue
+
+        raw_entries = payload.get("response") or []
+        parsed: list[dict] = []
+        for entry in raw_entries:
+            fx = entry.get("fixture") or {}
+            lg = entry.get("league") or {}
+            tms = entry.get("teams") or {}
+            goals = entry.get("goals") or {}
+            home_name = ((tms.get("home") or {}).get("name") or "").strip()
+            away_name = ((tms.get("away") or {}).get("name") or "").strip()
+            raw_iso = (fx.get("date") or "").strip()
+            if not home_name or not away_name or not raw_iso:
+                continue
+            try:
+                dt = datetime.fromisoformat(raw_iso.replace("Z", "+00:00"))
+                if dt.tzinfo is not None:
+                    dt = dt.astimezone()
+                local_date = dt.date()
+                kickoff = dt.strftime("%H:%M")
+            except ValueError:
+                local_date_str = raw_iso[:10]
+                try:
+                    local_date = date.fromisoformat(local_date_str)
+                except ValueError:
+                    continue
+                kickoff = raw_iso[11:16] if len(raw_iso) >= 16 else "15:00"
+
+            if not (week_start <= local_date <= week_end):
+                continue
+
+            status_short = ((fx.get("status") or {}).get("short") or "NS").upper()
+            parsed.append({
+                "fixture_id": fx.get("id"),
+                "date_iso": local_date.isoformat(),
+                "day_index": (local_date - week_start).days,
+                "kickoff": kickoff,
+                "home": home_name,
+                "away": away_name,
+                "home_key": _canonical_club_key(home_name),
+                "away_key": _canonical_club_key(away_name),
+                "competition": (lg.get("name") or "").strip(),
+                "status_short": status_short,
+                "home_goals": goals.get("home"),
+                "away_goals": goals.get("away"),
+            })
+
+        if parsed:
+            set_cached(week_key, {"status": "ok", "fixtures": parsed})
+            return "ok", parsed, False
+
+    set_cached(week_key, {"status": "empty", "fixtures": []})
+    return "empty", [], False
+
+
+BOT_SMART_LOCK_THRESHOLD = 7
+
+
+def _match_kickoff_datetime(match_date: date, kickoff: str | None) -> datetime:
+    raw = (kickoff or "15:00").strip()
+    try:
+        parts = raw.split(":")
+        hour = max(0, min(23, int(parts[0])))
+        minute = max(0, min(59, int(parts[1]))) if len(parts) > 1 else 0
+    except (ValueError, IndexError):
+        hour, minute = 15, 0
+    return datetime(match_date.year, match_date.month, match_date.day, hour, minute)
+
+
+def _format_match_item(
+    player_club: str,
+    opponent_club: str,
+    is_home: bool,
+    day_index: int,
+    week_start: date,
+    kickoff: str,
+    competition: str,
+    status_short: str = "NS",
+    home_goals=None,
+    away_goals=None,
+    match_key: str = "",
+    fixture_id=None,
+    source: str = "fallback",
+    now: datetime | None = None,
+) -> dict:
+    cur_now = now or datetime.now()
+    opp_code = get_club_short_code(opponent_club)
+    tag = f"vs {opp_code}" if is_home else f"@ {opp_code}"
+    match_date = week_start + timedelta(days=day_index)
+    kickoff_dt = _match_kickoff_datetime(match_date, kickoff)
+    day_short_title = WEEKDAY_SPECS[day_index][2][:3]
+    date_str = f"{day_short_title}, {match_date.strftime('%b')} {match_date.day}"
+    home_team = player_club if is_home else opponent_club
+    away_team = opponent_club if is_home else player_club
+
+    finished_codes = {"FT", "AET", "PEN"}
+    live_codes = {"1H", "HT", "2H", "ET", "P", "LIVE"}
+    postponed_codes = {"PST", "CANC", "ABD", "TBD"}
+
+    if source == "api":
+        is_passed = (status_short in finished_codes) or (
+            status_short not in postponed_codes
+            and cur_now >= kickoff_dt + timedelta(hours=2, minutes=15)
+        )
+    else:
+        is_passed = (status_short in finished_codes) or (
+            cur_now >= kickoff_dt + timedelta(hours=2)
+        )
+
+    if is_passed and (home_goals is None or away_goals is None):
+        seed_id = match_key or f"{week_start.isoformat()}:{day_index}:{home_team}:{away_team}"
+        home_goals, away_goals = generate_deterministic_match_score(seed_id)
+        status_short = "FT"
+
+    if is_passed and home_goals is not None and away_goals is not None:
+        time_or_state = status_short if status_short in finished_codes else "FT"
+        matchup = f"{home_team} {home_goals}–{away_goals} {away_team}"
+    elif status_short in live_codes and home_goals is not None and away_goals is not None:
+        time_or_state = f"LIVE ({status_short})"
+        matchup = f"{home_team} {home_goals}–{away_goals} {away_team}"
+    else:
+        time_or_state = kickoff or "TBD"
+        matchup = f"{home_team} vs {away_team}"
+
+    comp_suffix = f" ({competition})" if competition else ""
+    base_tooltip = f"{date_str} • {time_or_state} — {matchup}{comp_suffix}"
+    resolved_key = match_key or f"{source}:{week_start.isoformat()}:{day_index}:{_canonical_club_key(home_team)}:{_canonical_club_key(away_team)}"
+
+    return {
+        "match_key": resolved_key,
+        "fixture_id": fixture_id,
+        "source": source,
+        "day_index": day_index,
+        "date_iso": match_date.isoformat(),
+        "tag": tag,
+        "is_home": is_home,
+        "opp_code": opp_code,
+        "opponent": opponent_club,
+        "club": player_club,
+        "kickoff": kickoff,
+        "competition": competition,
+        "status_short": status_short,
+        "home_goals": home_goals,
+        "away_goals": away_goals,
+        "is_passed": is_passed,
+        "base_tooltip": base_tooltip,
+        "tooltip": base_tooltip,
+    }
+
+
+def _build_fallback_league_schedule(
+    league_id: str,
+    league_name: str,
+    extra_clubs: list[str],
+    week_start: date,
+    now: datetime | None = None,
+) -> tuple[dict[str, list[dict]], list[str]]:
+    """
+    Build a deterministic club-level fallback schedule for a league & week so teammates
+    share identical matches and opposing clubs mirror home/away fixtures accurately.
+    Every club plays 1 early/midweek match (Mon–Thu) and 1 weekend match (Fri–Sun).
+    """
+    cur_now = now or datetime.now()
+    base_clubs = list(_LEAGUE_FALLBACK_CLUBS.get(league_id, []))
+    seen_keys = {_canonical_club_key(c) for c in base_clubs if c}
+
+    for cp in CURATED_LEAGUE_PLAYERS.get(league_id, []):
+        role = cp.get("role") or ""
+        if "•" in role:
+            c_name = role.split("•", 1)[1].strip()
+            ck = _canonical_club_key(c_name)
+            if c_name and ck and ck not in seen_keys:
+                base_clubs.append(c_name)
+                seen_keys.add(ck)
+
+    for c_name in extra_clubs:
+        ck = _canonical_club_key(c_name)
+        if c_name and ck and ck not in seen_keys:
+            base_clubs.append(c_name)
+            seen_keys.add(ck)
+
+    generic_extras = [
+        f"{league_name} United",
+        f"Real {league_name}",
+        f"Sporting {league_name}",
+        f"Athletic {league_name}",
+        f"Dynamo {league_name}",
+        f"Racing {league_name}",
+    ]
+    for g_club in generic_extras:
+        if len(base_clubs) >= 8 and len(base_clubs) % 2 == 0:
+            break
+        ck = _canonical_club_key(g_club)
+        if ck not in seen_keys:
+            base_clubs.append(g_club)
+            seen_keys.add(ck)
+
+    if len(base_clubs) % 2 == 1:
+        filler = f"{league_name} FC"
+        base_clubs.append(filler)
+
+    week_iso = week_start.isoformat()
+    ordered_clubs = sorted(
+        base_clubs,
+        key=lambda c: _deterministic_int(f"weekend:{league_id}:{week_iso}:{_canonical_club_key(c)}"),
+    )
+
+    weekend_slots = [
+        (4, "20:00"),  # Friday night
+        (5, "12:30"),  # Saturday early
+        (5, "15:00"),  # Saturday afternoon
+        (5, "17:30"),  # Saturday evening
+        (5, "20:00"),  # Saturday late
+        (6, "14:00"),  # Sunday early
+        (6, "16:30"),  # Sunday afternoon
+        (6, "19:45"),  # Sunday night
+    ]
+
+    by_club_key: dict[str, list[tuple[int, dict]]] = {}
+    weekend_pair_keys: set[frozenset[str]] = set()
+
+    for pair_idx in range(0, len(ordered_clubs) - 1, 2):
+        home_club = ordered_clubs[pair_idx]
+        away_club = ordered_clubs[pair_idx + 1]
+        slot_seed = _deterministic_int(f"wkslot:{league_id}:{week_iso}:{pair_idx}")
+        day_idx, kickoff = weekend_slots[slot_seed % len(weekend_slots)]
+        fx_key = f"fb:{league_id}:{week_iso}:wk:{pair_idx // 2}"
+
+        match_dt = _match_kickoff_datetime(week_start + timedelta(days=day_idx), kickoff)
+        if cur_now >= match_dt + timedelta(hours=2):
+            st_short = "FT"
+            hg, ag = generate_deterministic_match_score(fx_key)
+        elif cur_now >= match_dt:
+            st_short = "LIVE"
+            hg, ag = generate_deterministic_match_score(fx_key)
+        else:
+            st_short = "NS"
+            hg, ag = None, None
+
+        hk = _canonical_club_key(home_club)
+        ak = _canonical_club_key(away_club)
+        weekend_pair_keys.add(frozenset((hk, ak)))
+
+        by_club_key.setdefault(hk, []).append((
+            day_idx,
+            _format_match_item(
+                home_club, away_club, True, day_idx, week_start, kickoff, league_name,
+                status_short=st_short, home_goals=hg, away_goals=ag, match_key=fx_key,
+                source="fallback", now=cur_now,
+            ),
+        ))
+        by_club_key.setdefault(ak, []).append((
+            day_idx,
+            _format_match_item(
+                away_club, home_club, False, day_idx, week_start, kickoff, league_name,
+                status_short=st_short, home_goals=hg, away_goals=ag, match_key=fx_key,
+                source="fallback", now=cur_now,
+            ),
+        ))
+
+    # Early/midweek fixture (Mon / Tue / Wed / Thu) for all clubs
+    midweek_order = sorted(
+        base_clubs,
+        key=lambda c: _deterministic_int(f"midweek:{league_id}:{week_iso}:{_canonical_club_key(c)}"),
+    )
+    if len(midweek_order) >= 4:
+        has_dup = any(
+            frozenset((_canonical_club_key(midweek_order[i]), _canonical_club_key(midweek_order[i + 1]))) in weekend_pair_keys
+            for i in range(0, len(midweek_order) - 1, 2)
+        )
+        if has_dup:
+            midweek_order = midweek_order[1:] + midweek_order[:1]
+
+    midweek_slots = [
+        (0, "19:45"),  # Monday evening
+        (0, "21:00"),  # Monday night
+        (1, "18:45"),  # Tuesday early
+        (1, "20:45"),  # Tuesday evening
+        (1, "21:00"),  # Tuesday night
+        (2, "20:00"),  # Wednesday night
+        (3, "20:00"),  # Thursday night
+    ]
+    midweek_pairs_count = len(midweek_order) // 2
+    for m_idx in range(midweek_pairs_count):
+        c1 = midweek_order[m_idx * 2]
+        c2 = midweek_order[m_idx * 2 + 1]
+        ms_seed = _deterministic_int(f"mwslot:{league_id}:{week_iso}:{m_idx}")
+        m_day, m_kickoff = midweek_slots[ms_seed % len(midweek_slots)]
+        cup_label = f"{league_name} Cup" if m_day in (1, 2, 3) else league_name
+        fx_key = f"fb:{league_id}:{week_iso}:mw:{m_idx}"
+
+        match_dt = _match_kickoff_datetime(week_start + timedelta(days=m_day), m_kickoff)
+        if cur_now >= match_dt + timedelta(hours=2):
+            st_short = "FT"
+            hg, ag = generate_deterministic_match_score(fx_key)
+        elif cur_now >= match_dt:
+            st_short = "LIVE"
+            hg, ag = generate_deterministic_match_score(fx_key)
+        else:
+            st_short = "NS"
+            hg, ag = None, None
+
+        k1 = _canonical_club_key(c1)
+        k2 = _canonical_club_key(c2)
+        by_club_key.setdefault(k1, []).append((
+            m_day,
+            _format_match_item(
+                c1, c2, True, m_day, week_start, m_kickoff, cup_label,
+                status_short=st_short, home_goals=hg, away_goals=ag, match_key=fx_key,
+                source="fallback", now=cur_now,
+            ),
+        ))
+        by_club_key.setdefault(k2, []).append((
+            m_day,
+            _format_match_item(
+                c2, c1, False, m_day, week_start, m_kickoff, cup_label,
+                status_short=st_short, home_goals=hg, away_goals=ag, match_key=fx_key,
+                source="fallback", now=cur_now,
+            ),
+        ))
+
+    finalized: dict[str, list[dict]] = {}
+    for ck, pairs in by_club_key.items():
+        pairs.sort(key=lambda item: (item[0], item[1]["kickoff"]))
+        finalized[ck] = [{"day_index": d_idx, "match": m_obj} for d_idx, m_obj in pairs]
+
+    return finalized, base_clubs
+
+
+def _build_league_weekly_context(
+    active_league: dict | None,
+    extra_players: list[dict] | None = None,
+    now: datetime | None = None,
+) -> dict:
+    cur_now = now or datetime.now()
+    today = cur_now.date()
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+
+    league_name_by_id: dict[str, str] = {}
+    default_lid = "39"
+    if isinstance(active_league, dict):
+        chosen = active_league.get("leagues") or []
+        for idx, lg in enumerate(chosen):
+            if isinstance(lg, dict) and lg.get("id"):
+                lid_str = str(lg["id"]).strip()
+                league_name_by_id[lid_str] = (lg.get("name") or f"League {lid_str}").strip()
+                if idx == 0:
+                    default_lid = lid_str
+
+    all_players: list[dict] = []
+    seen_obj_ids: set[int] = set()
+
+    if isinstance(active_league, dict) and isinstance(active_league.get("draft_state"), dict):
+        ds = active_league["draft_state"]
+        for bucket_name in ("rosters", "bench_rosters", "taxi_rosters"):
+            bucket = ds.get(bucket_name)
+            if not isinstance(bucket, dict):
+                continue
+            for slot_list in bucket.values():
+                if not isinstance(slot_list, list):
+                    continue
+                for s_item in slot_list:
+                    pl = s_item.get("player") if isinstance(s_item, dict) else None
+                    if isinstance(pl, dict) and id(pl) not in seen_obj_ids:
+                        seen_obj_ids.add(id(pl))
+                        all_players.append(pl)
+
+    for pl in (extra_players or []):
+        if isinstance(pl, dict) and id(pl) not in seen_obj_ids:
+            seen_obj_ids.add(id(pl))
+            all_players.append(pl)
+
+    clubs_by_lid: dict[str, list[str]] = {}
+    needed_lids: list[str] = []
+    resolved_by_obj: dict[int, tuple[str | None, str, str]] = {}
+
+    for pl in all_players:
+        club_name, lid, lname = resolve_player_club_and_league(
+            pl, league_name_by_id, default_league_id=default_lid
+        )
+        league_name_by_id.setdefault(lid, lname)
+        resolved_by_obj[id(pl)] = (club_name, lid, lname)
+        if club_name:
+            clubs_by_lid.setdefault(lid, []).append(club_name)
+        if lid not in needed_lids:
+            needed_lids.append(lid)
+
+    if not needed_lids:
+        needed_lids.append(default_lid)
+
+    api_fixtures_by_lid: dict[str, list[dict]] = {}
+    api_blocked = False
+    for lid in needed_lids:
+        status, fx_list, blocked = _fetch_league_weekly_fixtures_cached(
+            lid, week_start, week_end, skip_network=api_blocked
+        )
+        if blocked:
+            api_blocked = True
+        if status == "ok" and fx_list:
+            api_fixtures_by_lid[lid] = fx_list
+
+    fallback_by_lid: dict[str, tuple[dict[str, list[dict]], list[str]]] = {}
+    for lid in needed_lids:
+        fallback_by_lid[lid] = _build_fallback_league_schedule(
+            lid,
+            league_name_by_id.get(lid, f"League {lid}"),
+            clubs_by_lid.get(lid, []),
+            week_start,
+            now=cur_now,
+        )
+
+    api_fixture_stats_mem: dict[int, dict] = {}
+
+    def score_match_for_player(pl: dict, pos_code: str, m_item: dict) -> dict:
+        if m_item.get("home_goals") is not None and m_item.get("away_goals") is not None:
+            hg = int(m_item["home_goals"])
+            ag = int(m_item["away_goals"])
+        else:
+            hg, ag = generate_deterministic_match_score(m_item["match_key"])
+        team_scored = hg if m_item["is_home"] else ag
+        team_conceded = ag if m_item["is_home"] else hg
+
+        fx_id = m_item.get("fixture_id")
+        if fx_id and not api_blocked:
+            nonlocal_blocked = False
+            fx_int = int(fx_id)
+            if fx_int not in api_fixture_stats_mem:
+                api_fixture_stats_mem[fx_int] = fetch_fixture_player_stats_cached(fx_int, skip_network=False)
+            fx_stats = api_fixture_stats_mem[fx_int]
+            if fx_stats.get("status") == "blocked":
+                nonlocal_blocked = True
+            if not nonlocal_blocked and fx_stats.get("status") == "ok":
+                by_pid = fx_stats.get("by_player_id") or {}
+                by_nm = fx_stats.get("by_name") or {}
+                cand_ids = []
+                for k_id in ("original_player_id", "id"):
+                    if pl.get(k_id) is not None:
+                        cand_ids.append(str(pl[k_id]))
+                m_ph = _PHOTO_PLAYER_ID_RE.search(str(pl.get("photo") or ""))
+                if m_ph:
+                    cand_ids.append(m_ph.group(1))
+                stat_hit = next((by_pid[cid] for cid in cand_ids if cid in by_pid), None)
+                if stat_hit is None:
+                    p_nm = (pl.get("name") or "").strip().lower()
+                    stat_hit = by_nm.get(p_nm)
+                if isinstance(stat_hit, dict):
+                    return calculate_match_fantasy_points(
+                        stat_hit,
+                        pos_code=pos_code,
+                        team_conceded=team_conceded,
+                    )
+
+        return score_deterministic_player_match(
+            pl,
+            pos_code=pos_code,
+            fixture_seed=m_item["match_key"],
+            team_scored=team_scored,
+            team_conceded=team_conceded,
+        )
+
+    def build_player_schedule(pl: dict, slot_pos_code: str | None = None) -> list[dict]:
+        meta = resolved_by_obj.get(id(pl))
+        if meta is None:
+            meta = resolve_player_club_and_league(pl, league_name_by_id, default_league_id=default_lid)
+            if meta[1] not in fallback_by_lid:
+                fallback_by_lid[meta[1]] = _build_fallback_league_schedule(
+                    meta[1], meta[2], [meta[0]] if meta[0] else [], week_start, now=cur_now
+                )
+        club_name, lid, lname = meta
+        eff_pos = normalize_pos_code(pl.get("pos_code") or slot_pos_code, pl.get("position"))
+
+        matches_by_day: dict[int, list[dict]] = {d_idx: [] for d_idx, _, _ in WEEKDAY_SPECS}
+        api_fx = api_fixtures_by_lid.get(lid)
+
+        if api_fx and club_name:
+            target_key = _canonical_club_key(club_name)
+            for fx in api_fx:
+                fx_key = f"api:{fx.get('fixture_id') or (fx['date_iso'] + ':' + fx['home_key'] + ':' + fx['away_key'])}"
+                if fx["home_key"] == target_key:
+                    matches_by_day[fx["day_index"]].append(
+                        _format_match_item(
+                            fx["home"], fx["away"], True, fx["day_index"], week_start,
+                            fx["kickoff"], fx["competition"] or lname,
+                            status_short=fx["status_short"], home_goals=fx["home_goals"],
+                            away_goals=fx["away_goals"], match_key=fx_key,
+                            fixture_id=fx.get("fixture_id"), source="api", now=cur_now,
+                        )
+                    )
+                elif fx["away_key"] == target_key:
+                    matches_by_day[fx["day_index"]].append(
+                        _format_match_item(
+                            fx["away"], fx["home"], False, fx["day_index"], week_start,
+                            fx["kickoff"], fx["competition"] or lname,
+                            status_short=fx["status_short"], home_goals=fx["home_goals"],
+                            away_goals=fx["away_goals"], match_key=fx_key,
+                            fixture_id=fx.get("fixture_id"), source="api", now=cur_now,
+                        )
+                    )
+        else:
+            fb_map, fb_clubs = fallback_by_lid[lid]
+            resolved_club = club_name
+            if not resolved_club and fb_clubs:
+                pick_idx = _deterministic_int(f"assign:{lid}:{pl.get('id')}:{pl.get('name')}") % len(fb_clubs)
+                resolved_club = fb_clubs[pick_idx]
+            target_key = _canonical_club_key(resolved_club)
+            for entry in fb_map.get(target_key, []):
+                matches_by_day[entry["day_index"]].append(dict(entry["match"]))
+
+        week_schedule: list[dict] = []
+        for d_idx, d_short, d_full in WEEKDAY_SPECS:
+            d_date = week_start + timedelta(days=d_idx)
+            day_matches: list[dict] = []
+            for m_raw in matches_by_day[d_idx]:
+                m_copy = dict(m_raw)
+                if m_copy.get("is_passed"):
+                    score_res = score_match_for_player(pl, eff_pos, m_copy)
+                    m_copy["points"] = int(score_res["points"])
+                    m_copy["played"] = bool(score_res["played"])
+                    m_copy["minutes"] = int(score_res["minutes"])
+                    m_copy["stat_summary"] = score_res["summary"]
+                    m_copy["breakdown"] = score_res["breakdown"]
+                else:
+                    m_copy["points"] = None
+                    m_copy["played"] = False
+                    m_copy["minutes"] = 0
+                    m_copy["stat_summary"] = ""
+                    m_copy["breakdown"] = {}
+                m_copy["is_locked"] = False
+                m_copy["can_lock"] = False
+                m_copy["is_locked_out"] = False
+                day_matches.append(m_copy)
+
+            week_schedule.append({
+                "day_index": d_idx,
+                "day_short": d_short,
+                "day_name": d_full,
+                "date_iso": d_date.isoformat(),
+                "date_label": f"{d_date.strftime('%b')} {d_date.day}",
+                "is_today": d_date == today,
+                "matches": day_matches,
+            })
+        return week_schedule
+
+    return {
+        "now": cur_now,
+        "today": today,
+        "week_start": week_start,
+        "week_end": week_end,
+        "week_iso": week_start.isoformat(),
+        "build_player_schedule": build_player_schedule,
+    }
+
+
+def _annotate_user_player_locks(
+    player: dict,
+    week_schedule: list[dict],
+    is_starting_xi: bool,
+    locked_entry: dict | None,
+) -> None:
+    player["is_starting_xi"] = is_starting_xi
+    player["locked_match"] = locked_entry
+    player["is_week_locked"] = locked_entry is not None
+
+    for day in week_schedule:
+        for m in day["matches"]:
+            is_locked_match = bool(
+                is_starting_xi
+                and locked_entry is not None
+                and str(locked_entry.get("match_key")) == str(m.get("match_key"))
+            )
+            if is_locked_match and locked_entry is not None:
+                m["points"] = int(locked_entry.get("points", m.get("points") or 0))
+            can_lock = bool(is_starting_xi and m.get("is_passed") and locked_entry is None)
+            is_locked_out = bool(is_starting_xi and locked_entry is not None and not is_locked_match)
+
+            m["is_locked"] = is_locked_match
+            m["can_lock"] = can_lock
+            m["is_locked_out"] = is_locked_out
+
+            tip = m.get("base_tooltip") or m.get("tooltip") or ""
+            if m.get("is_passed") and m.get("points") is not None:
+                pts_val = int(m["points"])
+                pts_word = "pt" if abs(pts_val) == 1 else "pts"
+                stat_txt = f" ({m['stat_summary']})" if m.get("stat_summary") else ""
+                tip = f"{tip} • {pts_val} {pts_word}{stat_txt}"
+                if is_locked_match:
+                    tip = f"{tip} • LOCKED IN"
+                elif can_lock:
+                    tip = f"{tip} • Click to lock in points"
+                elif is_locked_out and locked_entry:
+                    tip = f"{tip} • Locked out ({locked_entry.get('day_short')} locked)"
+                elif not is_starting_xi:
+                    tip = f"{tip} • Bench/Taxi (Starting XI locks only)"
+            elif is_locked_out and locked_entry:
+                tip = f"{tip} • Locked out ({locked_entry.get('day_short')} locked)"
+            m["tooltip"] = tip
+
+    player["week_schedule"] = week_schedule
+
+
+def _sync_bot_weekly_locks(active_league: dict, ctx: dict) -> bool:
+    """
+    Evaluate passed matches chronologically for every AI bot team's Starting XI players.
+    Smart lock-in rule: lock a passed game immediately if it is the player's last game
+    of the week OR if it scored `>= BOT_SMART_LOCK_THRESHOLD` (7+ pts); once locked,
+    no other game can be selected for that player for the rest of the week.
+    """
+    draft_state = active_league.get("draft_state")
+    if not isinstance(draft_state, dict):
+        return False
+    rosters = draft_state.get("rosters")
+    if not isinstance(rosters, dict):
+        return False
+
+    week_iso = ctx["week_iso"]
+    weekly_locks = draft_state.setdefault("weekly_locks", {})
+    week_locks = weekly_locks.setdefault(week_iso, {})
+    build_sched = ctx["build_player_schedule"]
+    cur_now = ctx["now"]
+    changed = False
+
+    for tm in (active_league.get("teams") or []):
+        if not isinstance(tm, dict) or tm.get("is_user"):
+            continue
+        tid = str(tm.get("id") or "")
+        if not tid:
+            continue
+        team_locks = week_locks.setdefault(tid, {})
+        bot_slots = rosters.get(tid) or []
+        for slot_entry in bot_slots:
+            if not isinstance(slot_entry, dict):
+                continue
+            pl = slot_entry.get("player")
+            if not isinstance(pl, dict) or pl.get("id") is None:
+                continue
+            pid_str = str(pl["id"])
+            if pid_str in team_locks:
+                continue
+
+            sched = build_sched(pl, slot_entry.get("pos_code"))
+            chronological_matches: list[tuple[str, dict]] = []
+            for day in sched:
+                for m in day["matches"]:
+                    chronological_matches.append((day["day_short"], m))
+
+            for idx, (day_short, m) in enumerate(chronological_matches):
+                if not m.get("is_passed"):
+                    continue
+                has_later_match = idx < (len(chronological_matches) - 1)
+                pts = int(m.get("points") or 0)
+                if (not has_later_match) or (pts >= BOT_SMART_LOCK_THRESHOLD):
+                    team_locks[pid_str] = {
+                        "player_id": pl["id"],
+                        "player_name": pl.get("name") or "Player",
+                        "pos_code": normalize_pos_code(pl.get("pos_code") or slot_entry.get("pos_code"), pl.get("position")),
+                        "match_key": m["match_key"],
+                        "day_short": day_short,
+                        "tag": m["tag"],
+                        "points": pts,
+                        "summary": m.get("stat_summary") or "",
+                        "locked_at": cur_now.isoformat(timespec="seconds"),
+                    }
+                    changed = True
+                    break
+
+    if changed:
+        league_code = str(active_league.get("code") or "").strip()
+        if league_code:
+            from services.draft_service import save_league_draft_state
+            save_league_draft_state(league_code, draft_state)
+
+    return changed
+
+
+def _compute_weekly_standings_snapshot(active_league: dict | None, week_start: date, week_end: date) -> dict:
+    week_iso = week_start.isoformat()
+    week_label = f"{week_start.strftime('%b')} {week_start.day} – {week_end.strftime('%b')} {week_end.day}"
+
+    if not isinstance(active_league, dict):
+        return {
+            "week_start": week_iso,
+            "week_end": week_end.isoformat(),
+            "week_label": week_label,
+            "user_weekly_points": 0,
+            "user_locked_count": 0,
+            "user_signed_xi_count": 0,
+            "total_xi_slots": 11,
+            "user_rank": 1,
+            "total_teams": 0,
+            "weekly_standings": [],
+            "by_team_id": {},
+        }
+
+    draft_state = active_league.get("draft_state") if isinstance(active_league.get("draft_state"), dict) else {}
+    rosters = draft_state.get("rosters") if isinstance(draft_state.get("rosters"), dict) else {}
+    weekly_locks = draft_state.get("weekly_locks") if isinstance(draft_state.get("weekly_locks"), dict) else {}
+    week_locks = weekly_locks.get(week_iso) if isinstance(weekly_locks.get(week_iso), dict) else {}
+
+    teams = active_league.get("teams") or []
+    standings: list[dict] = []
+
+    for tm in teams:
+        if not isinstance(tm, dict):
+            continue
+        tid = str(tm.get("id") or "")
+        is_user = bool(tm.get("is_user") or tid == "user")
+        slot_list = rosters.get(tid) if isinstance(rosters.get(tid), list) else []
+        xi_pids = {
+            str(s["player"]["id"])
+            for s in slot_list
+            if isinstance(s, dict) and isinstance(s.get("player"), dict) and s["player"].get("id") is not None
+        }
+        t_locks_map = week_locks.get(tid) if isinstance(week_locks.get(tid), dict) else {}
+        valid_locks = [
+            lk for pid_k, lk in t_locks_map.items()
+            if isinstance(lk, dict) and (not xi_pids or pid_k in xi_pids)
+        ]
+        weekly_points = sum(int(lk.get("points") or 0) for lk in valid_locks)
+        standings.append({
+            "team_id": tid,
+            "team_name": str(tm.get("name") or tid),
+            "manager": str(tm.get("manager") or ("@" + str(active_league.get("creator_username") or "you") if is_user else "AI Bot")),
+            "is_user": is_user,
+            "weekly_points": weekly_points,
+            "locked_count": len(valid_locks),
+            "signed_xi_count": len(xi_pids),
+            "total_xi_slots": 11,
+            "locked_picks": sorted(
+                valid_locks,
+                key=lambda item: (-int(item.get("points") or 0), str(item.get("player_name") or "")),
+            ),
+        })
+
+    standings.sort(
+        key=lambda row: (
+            -row["weekly_points"],
+            -row["locked_count"],
+            0 if row["is_user"] else 1,
+            row["team_name"].lower(),
+        )
+    )
+    for rank_idx, row in enumerate(standings, start=1):
+        row["rank"] = rank_idx
+
+    by_team_id = {row["team_id"]: row for row in standings}
+    user_row = next((r for r in standings if r["is_user"]), None)
+
+    return {
+        "week_start": week_iso,
+        "week_end": week_end.isoformat(),
+        "week_label": week_label,
+        "user_weekly_points": user_row["weekly_points"] if user_row else 0,
+        "user_locked_count": user_row["locked_count"] if user_row else 0,
+        "user_signed_xi_count": user_row["signed_xi_count"] if user_row else 0,
+        "total_xi_slots": 11,
+        "user_rank": user_row["rank"] if user_row else 1,
+        "total_teams": len(standings),
+        "weekly_standings": standings,
+        "by_team_id": by_team_id,
+    }
+
+
+def evaluate_league_weekly_state(
+    active_league: dict | None,
+    team_summary: dict | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """
+    Sync AI bot smart lock-ins for the current Mon–Sun week, optionally enrich `team_summary`
+    player tiles with weekly schedules, passed-game fantasy points, and lock states, and return
+    the league-wide weekly scoreboard snapshot (`weekly_state`).
+    """
+    extra_players: list[dict] = []
+    if isinstance(team_summary, dict):
+        for grp_key in ("drafted_players", "bench_players", "taxi_players"):
+            for slot_item in (team_summary.get(grp_key) or []):
+                if isinstance(slot_item, dict) and isinstance(slot_item.get("player"), dict):
+                    extra_players.append(slot_item["player"])
+
+    ctx = _build_league_weekly_context(active_league, extra_players=extra_players, now=now)
+
+    if isinstance(active_league, dict):
+        _sync_bot_weekly_locks(active_league, ctx)
+
+    if isinstance(team_summary, dict):
+        ds = active_league.get("draft_state") if (isinstance(active_league, dict) and isinstance(active_league.get("draft_state"), dict)) else {}
+        w_locks = ((ds.get("weekly_locks") or {}).get(ctx["week_iso"]) or {}) if isinstance(ds, dict) else {}
+        user_locks = w_locks.get("user") if isinstance(w_locks.get("user"), dict) else {}
+        build_sched = ctx["build_player_schedule"]
+
+        for grp_key, is_xi in (("drafted_players", True), ("bench_players", False), ("taxi_players", False)):
+            for slot_item in (team_summary.get(grp_key) or []):
+                if not isinstance(slot_item, dict) or not isinstance(slot_item.get("player"), dict):
+                    continue
+                pl = slot_item["player"]
+                sched = build_sched(pl, slot_item.get("pos_code"))
+                locked_entry = user_locks.get(str(pl.get("id"))) if (is_xi and pl.get("id") is not None) else None
+                _annotate_user_player_locks(pl, sched, is_starting_xi=is_xi, locked_entry=locked_entry)
+
+    weekly_state = _compute_weekly_standings_snapshot(
+        active_league, ctx["week_start"], ctx["week_end"]
+    )
+    if isinstance(team_summary, dict):
+        team_summary["weekly_state"] = weekly_state
+    return weekly_state
+
+
+def enrich_team_summary_with_weekly_matches(
+    team_summary: dict,
+    active_league: dict | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """
+    Attach a 7-day Monday–Sunday `week_schedule` list (including passed-game fantasy points
+    and lock state) to every signed player on `team_summary`, and attach `weekly_state`.
+    """
+    if not isinstance(team_summary, dict):
+        return team_summary
+    evaluate_league_weekly_state(active_league, team_summary=team_summary, now=now)
+    return team_summary
+
+
+def lock_user_player_match(
+    league_code: str,
+    user,
+    player_id: int,
+    match_key: str,
+    now: datetime | None = None,
+) -> tuple[dict | None, str | None]:
+    """
+    Lock a played match for a Starting XI player on the user's squad for the current week.
+    Once locked, no other game can be selected for that player this week, and its fantasy
+    points are added to the user team's weekly total.
+    """
+    from services.draft_service import save_league_draft_state
+    from services.league_service import get_user_leagues
+
+    user_leagues = get_user_leagues(user)
+    target_league = next(
+        (lg for lg in user_leagues if str(lg.get("code")) == str(league_code)),
+        None,
+    )
+    if not target_league:
+        return None, "League not found."
+
+    draft_state = target_league.get("draft_state")
+    if not isinstance(draft_state, dict):
+        return None, "Your squad has no drafted Starting XI players yet."
+
+    rosters = draft_state.get("rosters") if isinstance(draft_state.get("rosters"), dict) else {}
+    user_xi_slots = rosters.get("user") if isinstance(rosters.get("user"), list) else []
+
+    pid_str = str(player_id)
+    xi_slot = next(
+        (
+            s for s in user_xi_slots
+            if isinstance(s, dict)
+            and isinstance(s.get("player"), dict)
+            and str(s["player"].get("id")) == pid_str
+        ),
+        None,
+    )
+    if xi_slot is None:
+        # Check if player is on Bench or Taxi Squad for a clear message
+        for reserve_key in ("bench_rosters", "taxi_rosters"):
+            r_map = draft_state.get(reserve_key) if isinstance(draft_state.get(reserve_key), dict) else {}
+            for s in (r_map.get("user") or []):
+                if isinstance(s, dict) and isinstance(s.get("player"), dict) and str(s["player"].get("id")) == pid_str:
+                    return None, "Only Starting XI players can lock weekly match scores."
+        return None, "Player was not found in your Starting XI."
+
+    ctx = _build_league_weekly_context(target_league, now=now)
+    _sync_bot_weekly_locks(target_league, ctx)
+
+    week_iso = ctx["week_iso"]
+    weekly_locks = draft_state.setdefault("weekly_locks", {})
+    week_locks = weekly_locks.setdefault(week_iso, {})
+    user_locks = week_locks.setdefault("user", {})
+
+    if pid_str in user_locks:
+        existing = user_locks[pid_str]
+        return (
+            None,
+            f"{existing.get('player_name', 'This player')} is already locked for this week ({existing.get('day_short')} {existing.get('tag')} • {existing.get('points')} pts).",
+        )
+
+    pl = xi_slot["player"]
+    sched = ctx["build_player_schedule"](pl, xi_slot.get("pos_code"))
+
+    matched_day = None
+    matched_game = None
+    for day in sched:
+        for m in day["matches"]:
+            if str(m.get("match_key")) == str(match_key):
+                matched_day = day
+                matched_game = m
+                break
+        if matched_game is not None:
+            break
+
+    if matched_game is None or matched_day is None:
+        return None, "Selected match was not found on this player's schedule for the current week."
+
+    if not matched_game.get("is_passed"):
+        return None, "You can only lock a match after it has been played."
+
+    locked_record = {
+        "player_id": pl["id"],
+        "player_name": pl.get("name") or "Player",
+        "pos_code": normalize_pos_code(pl.get("pos_code") or xi_slot.get("pos_code"), pl.get("position")),
+        "match_key": matched_game["match_key"],
+        "day_short": matched_day["day_short"],
+        "tag": matched_game["tag"],
+        "points": int(matched_game.get("points") or 0),
+        "summary": matched_game.get("stat_summary") or "",
+        "locked_at": ctx["now"].isoformat(timespec="seconds"),
+    }
+    user_locks[pid_str] = locked_record
+    save_league_draft_state(str(target_league["code"]), draft_state)
+
+    weekly_state = _compute_weekly_standings_snapshot(
+        target_league, ctx["week_start"], ctx["week_end"]
+    )
+    return {
+        "locked": locked_record,
+        "weekly_state": weekly_state,
+    }, None
+
+
