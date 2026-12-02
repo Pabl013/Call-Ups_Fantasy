@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>My Team | Call-Ups Fantasy</title>
+
+    <!-- Google Fonts -->
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+          rel="stylesheet">
+
+    <!-- Stylesheets -->
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/home.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/myTeam.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/common.css') }}">
+
+</head>
+
+<body class="my-team-page">
+
+    <!-- Navigation -->
+
+    <nav class="navbar" id="navbar">
+
+        <div class="glass">
+
+            <div class="container container-sm flex justify-between items-center">
+
+                <a href="{{ url_for('index') }}" class="nav-logo">
+                    CallUps Fantasy
+                </a>
+
+                <div class="nav-links">
+
+                    <a href="{{ url_for('index') }}" class="nav-link">
+                        Dashboard
+                    </a>
+
+                    <a href="{{ url_for('my_team') }}"
+                       class="nav-link active"
+                       aria-current="page">
+                        My Team
+                    </a>
+
+                    <a href="{{ url_for('index') }}#scouting-hub"
+                       class="nav-link">
+                        Players
+                    </a>
+
+                    <a href="{{ url_for('league_dashboard') }}"
+                       class="nav-link">
+                        League
+                    </a>
+
+                </div>
+
+                <div class="flex items-center gap-4">
+
+                    <span class="nav-username">
+                        @{{ current_user.username }}
+                    </span>
+
+                    <a href="{{ url_for('security.logout') }}"
+                       class="nav-link logout-link">
+                        Log out
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </nav>
+
+    <!-- Main content -->
+
+    <main class="dashboard-wrapper">
+
+        <div class="container container-sm">
+
+            <!-- Flash messages -->
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+
+                {% if messages %}
+
+                    {% for category, message in messages %}
+
+                        <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
+
+                            {{ message }}
+
+                        </div>
+
+                    {% endfor %}
+
+                {% endif %}
+
+            {% endwith %}
+
+            <!-- Page heading -->
+
+            <div class="dashboard-hero text-center">
+
+                <span class="card-tag tag-green">
+                    Team Management
+                </span>
+
+                <h1 class="hero-title">
+                    My Teams.
+                </h1>
+
+                <p class="team-page-subtitle">
+                    Manage your fantasy football teams and prepare
+                    your squad for the season.
+                </p>
+
+                <a href="{{ url_for('new_league') }}" class="btn-ultra">
+                    + Create League
+                </a>
+
+            </div>
+
+            <!-- Teams overview -->
+
+            {% if teams %}
+
+                <div class="teams-overview">
+
+                    <h2>Your Teams</h2>
+
+                    <span class="team-count">
+                        {{ teams | length }} Teams
+                    </span>
+
+                </div>
+
+                <div class="teams-container">
+
+                    {% for team in teams %}
+
+                        <article class="team-card">
+
+                            <!-- Team settings button -->
+
+<button type="button"
+        class="team-settings-btn"
+        data-team-id="{{ team.id }}"
+        title="Customize Team"
+        aria-label="Customize {{ team.name }}">
+
+    <svg xmlns="http://www.w3.org/2000/svg"
+         width="22"
+         height="22"
+         viewBox="0 0 24 24"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="1.8"
+         stroke-linecap="round"
+         stroke-linejoin="round"
+         aria-hidden="true">
+
+        <circle cx="12" cy="12" r="3"></circle>
+
+        <path d="M12 2v4
+                 M12 18v4
+                 M2 12h4
+                 M18 12h4
+                 M5 5l3 3
+                 M16 16l3 3
+                 M5 19l3-3
+                 M16 8l3-3"></path>
+
+        <circle cx="12" cy="12" r="8"></circle>
+
+    </svg>
+
+</button>
+
+                            <!-- Team identity -->
+
+                            <div class="team-card-header">
+<div class="team-avatar"
+     style="--team-logo-color: {{ team.logo_color }};">
+
+    {{ team.name[:2] | upper }}
+
+</div>
+
+                                <div class="team-identity">
+
+                                    <span class="card-tag tag-blue">
+                                        Fantasy Club
+                                    </span>
+
+                                    <h2>{{ team.name }}</h2>
+
+                                    <p>{{ team.league.name }}</p>
+
+                                </div>
+
+                            </div>
+
+                            <!-- Team statistics -->
+
+                            <div class="team-stats">
+
+                                <div class="team-stat">
+
+                                    <span>Bot Teams</span>
+
+                                    <strong>
+                                        {{ team.league.number_of_bots }}
+                                    </strong>
+
+                                </div>
+
+                                <div class="team-stat">
+
+                                    <span>Total Teams</span>
+
+                                    <strong>
+                                        {{ team.league.teams | length }}
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                           
+
+                            <!-- Squad management -->
+
+                            <div class="squad-section">
+
+                                <div class="squad-header">
+
+                                    <h3>My Squad</h3>
+
+                                    <span class="card-tag tag-purple">
+                                        Draft Pending
+                                    </span>
+
+                                </div>
+
+                                <p>
+                                    Squad management will be available
+                                    after the draft.
+                                </p>
+
+                            </div>
+
+                            <a href="{{ url_for('league_dashboard') }}"
+                               class="team-league-link">
+
+                                View My Leagues &rarr;
+
+                            </a>
+
+                        </article>
+
+                        <!-- Team customization modal -->
+
+<dialog class="team-modal"
+        id="team-modal-{{ team.id }}"
+        aria-labelledby="modal-title-{{ team.id }}">
+
+    <div class="modal-content">
+
+        <!-- Modal header -->
+
+        <div class="modal-header">
+
+            <h2 id="modal-title-{{ team.id }}">
+                Customize Your Team
+            </h2>
+
+            <button type="button"
+                    class="modal-close-btn"
+                    aria-label="Close customization">
+
+                &times;
+
+            </button>
+
+        </div>
+
+        <p class="modal-description">
+            Give your fantasy team its own identity.
+        </p>
+
+        <!-- Logo preview -->
+
+        <div class="logo-preview-container">
+
+            <div class="team-avatar logo-preview"
+     style="--team-logo-color: {{ team.logo_color }};">
+
+    {{ team.name[:2] | upper }}
+
+</div>
+
+            <span>Logo Preview</span>
+
+        </div>
+
+        <!-- Customization form -->
+
+        <form action="{{ url_for('rename_team', team_id=team.id) }}"
+              method="POST"
+              class="customization-form">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <label for="team-name-{{ team.id }}">
+                Team Name
+            </label>
+
+            <input type="text"
+                   id="team-name-{{ team.id }}"
+                   name="team_name"
+                   value="{{ team.name }}"
+                   maxlength="100"
+                   required>
+
+                   <!-- Team Logo Color -->
+<div class="color-customization">
+
+    <label>Logo Color</label>
+
+    <div class="color-presets">
+
+        <button type="button" class="color-option"
+            data-color="#2997ff"
+            style="--swatch-color: #2997ff;"
+            aria-label="Blue">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#ff453a"
+            style="--swatch-color: #ff453a;"
+            aria-label="Red">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#34c759"
+            style="--swatch-color: #34c759;"
+            aria-label="Green">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#bf5af2"
+            style="--swatch-color: #bf5af2;"
+            aria-label="Purple">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#ff9f0a"
+            style="--swatch-color: #ff9f0a;"
+            aria-label="Orange">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#ffd60a"
+            style="--swatch-color: #ffd60a;"
+            aria-label="Yellow">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#ff375f"
+            style="--swatch-color: #ff375f;"
+            aria-label="Pink">
+        </button>
+
+        <button type="button" class="color-option"
+            data-color="#2c2c2e"
+            style="--swatch-color: #2c2c2e;"
+            aria-label="Black">
+        </button>
+
+    </div>
+
+    <!-- Custom Color Picker -->
+    <div class="custom-color-container">
+
+        <label for="team-color-{{ team.id }}">
+            Custom Color
+        </label>
+
+        <input
+            type="color"
+            id="team-color-{{ team.id }}"
+            name="logo_color"
+            value="{{ team.logo_color }}"
+        >
+
+    </div>
+
+</div>
+
+            <!-- Modal actions -->
+
+            <div class="modal-actions">
+
+                <button type="button"
+                        class="modal-cancel-btn">
+
+                    Cancel
+
+                </button>
+
+                <button type="submit"
+                        class="modal-save-btn">
+
+                    Save Changes
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</dialog>
+
+                    {% endfor %}
+
+                </div>
+
+            {% else %}
+
+                <!-- Empty state -->
+
+                <div class="empty-state">
+
+                    <h2>No teams yet</h2>
+
+                    <p>
+                        Create a fantasy league to get your first team.
+                    </p>
+
+                    <a href="{{ url_for('new_league') }}"
+                       class="btn-ultra">
+
+                        Create League
+
+                    </a>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+
+    <footer class="team-footer">
+
+        <p>&copy; 2026 Call-Ups Fantasy</p>
+
+        <a href="{{ url_for('privacy_policy') }}"
+           class="privacy-link">
+
+            Privacy Policy
+
+        </a>
+
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/myTeam.js') }}"></script>
+
+</body>
+
+</html>
