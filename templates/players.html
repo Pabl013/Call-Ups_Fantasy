@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Players Scouting — Call-Ups Fantasy</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+   <!-- Stylesheets -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+</head>
+<body>
+
+    {% include '_navbar.html' %}
+
+    <div class="dashboard-wrapper">
+        <div class="container container-sm">
+            <!-- Flash messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <div class="dashboard-hero text-center" style="margin-bottom: 2rem;">
+                {% if user_league %}
+                    <span class="eyebrow-pill">{{ user_league.name }} &bull; League #{{ user_league.code }}</span>
+                {% endif %}
+                <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
+                    Scout &amp; Recruit Players.
+                </h1>
+                <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1rem; font-size: 1.15rem;">
+                    Search player profiles across world football, pin targets to your Watchlist, and use your remaining club budget after the draft to fill open Starting XI slots ({{ team_summary.placeholder_contract_label }} placeholder contract).
+                </p>
+
+                {% if user_leagues and user_leagues|length > 1 %}
+                    <div class="inline-league-switcher">
+                        <span class="switcher-caption">Active League:</span>
+                        {% for lg in user_leagues %}
+                            <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="players">
+                                <button
+                                    type="submit"
+                                    class="switch-league-chip {% if user_league and lg.code == user_league.code %}active{% endif %}"
+                                >
+                                    {{ lg.user_team_name }} &mdash; {{ lg.name }} ({{ lg.team_budget_label }})
+                                </button>
+                            </form>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Active Club Budget & Post-Draft Recruitment Status Card -->
+            {% if user_league %}
+                <div class="bento-card team-summary-banner players-budget-banner" style="margin-bottom: 2rem;">
+                    <div class="team-summary-top" style="margin-bottom: 1.35rem;">
+                        <div>
+                            {% if team_summary.draft_complete %}
+                                <span class="card-tag tag-green" id="playersRecruitWindowTag" style="margin-bottom: 0.45rem;">Post-Draft Recruiting Open</span>
+                            {% else %}
+                                <span class="card-tag tag-blue" id="playersRecruitWindowTag" style="margin-bottom: 0.45rem;">Draft In Progress &bull; Watchlist Mode</span>
+                            {% endif %}
+                            <h3 style="font-size: 1.65rem; margin-bottom: 0.2rem;">{{ user_league.user_team_name }}</h3>
+                            <p style="font-size: 0.94rem;">
+                                {% if team_summary.draft_complete %}
+                                    Recruit players into any open Starting XI position slot below using your available club budget ({{ team_summary.placeholder_contract_label }} per player).
+                                {% else %}
+                                    Complete your league draft first to unlock direct player signings here. You can pin targets to your Watchlist anytime.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+                            {% if not team_summary.draft_complete %}
+                                <a href="{{ url_for('draftRoom') }}" class="btn-ultra btn-compact">
+                                    Go to Draft Room &rarr;
+                                </a>
+                            {% else %}
+                                <a href="{{ url_for('team_page') }}" class="btn-ultra btn-compact">
+                                    View Starting XI &rarr;
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="team-stats-grid">
+                        <div class="team-stat-tile">
+                            <span class="micro-label">AVAILABLE BUDGET</span>
+                            <span class="micro-val" id="playersRemainingBudgetVal" style="font-size: 1.2rem; color: #5ef27e;">
+                                {{ team_summary.remaining_budget_label }}
+                            </span>
+                            <span class="roster-player-sub" id="playersSpentSubText">
+                                of {{ team_summary.max_budget_label }} Max ({{ team_summary.spent_budget_label }} spent)
+                            </span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">PLACEHOLDER CONTRACT</span>
+                            <span class="micro-val" style="font-size: 1.2rem;">{{ team_summary.placeholder_contract_label }}</span>
+                            <span class="roster-player-sub">Fixed per player</span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">SQUAD FILLED</span>
+                            <span class="micro-val" id="playersFilledCountVal" style="font-size: 1.2rem;">
+                                {{ team_summary.signed_squad_count }} / {{ team_summary.total_squad_slots }}
+                            </span>
+                            <span class="roster-player-sub" id="playersOpenSlotsSubText">
+                                XI {{ team_summary.drafted_count }}/11 &bull; Bench {{ team_summary.bench_count }}/5 &bull; Taxi {{ team_summary.taxi_count }}/3
+                            </span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">POSITION SLOTS</span>
+                            <span class="micro-val" id="playersPosBreakdownText" style="font-size: 0.9rem;">
+                                ATT {{ team_summary.counts_by_pos['ATT'] }}/3 &bull;
+                                MID {{ team_summary.counts_by_pos['MID'] }}/3 &bull;
+                                DEF {{ team_summary.counts_by_pos['DEF'] }}/4 &bull;
+                                GK {{ team_summary.counts_by_pos['GK'] }}/1
+                            </span>
+                            <span class="roster-player-sub" id="playersOpenPosPillsText">
+                                {% if team_summary.open_positions %}
+                                    Open XI: {{ team_summary.open_positions | join(', ') }} &bull; Bench {{ team_summary.open_bench_slots }} &bull; Taxi {{ team_summary.open_taxi_slots }}
+                                {% elif team_summary.open_bench_slots > 0 %}
+                                    XI full &bull; {{ team_summary.open_bench_slots }} Bench + {{ team_summary.open_taxi_slots }} Taxi open
+                                {% elif team_summary.open_taxi_slots > 0 %}
+                                    XI &amp; Bench full &bull; {{ team_summary.open_taxi_slots }} Taxi open
+                                {% else %}
+                                    All 19 squad slots full
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="bento-card text-center" style="margin-bottom: 2rem; padding: 2rem;">
+                    <span class="card-tag tag-blue" style="align-self: center;">No Active League</span>
+                    <h3 style="font-size: 1.5rem;">Create a League to Unlock Your $100.0M Club Budget</h3>
+                    <p style="font-size: 0.95rem; max-width: 520px; margin: 0.35rem auto 1.25rem;">
+                        You can scout players and build a Watchlist now, or create a league to configure your team's max budget and recruit players.
+                    </p>
+                    <div>
+                        <a href="{{ url_for('new_league') }}" class="btn-ultra btn-compact">+ Create a League</a>
+                    </div>
+                </div>
+            {% endif %}
+
+            <!-- Live Recruitment Feedback Alert -->
+            <div id="recruitFeedbackBanner" class="auth-alert" style="display: none;"></div>
+
+            <!-- Scouting Search Hub Bento -->
+            <section id="scouting-hub" class="scout-hub-bento">
+                <div class="scout-hub-glow"></div>
+                <div class="scout-header">
+                    <div>
+                        <span class="card-tag tag-purple">Player Search</span>
+                        <h2 class="scout-title">Scout Player Profiles</h2>
+                        <p class="scout-subtitle">Inspect age, nationality, tactical position, and {{ team_summary.placeholder_contract_label }} placeholder contract valuation.</p>
+                    </div>
+                </div>
+
+                <!-- Search Bar Form (works with both standard GET submit and instant AJAX) -->
+                <form id="playerSearchForm" action="{{ url_for('players_page') }}" method="GET" class="scout-search-form" autocomplete="off">
+                    <div class="search-bar-glass">
+                        <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"></path>
+                        </svg>
+                        <input
+                            type="text"
+                            id="playerSearchInput"
+                            name="q"
+                            value="{{ search_query or '' }}"
+                            class="search-input"
+                            placeholder="Search any player by name (e.g., Messi, Bellingham, Mbappe)..."
+                            minlength="3"
+                            required
+                        >
+                        <button type="button" id="clearSearchBtn" class="search-clear-btn" title="Clear search" style="display: {% if search_query %}inline-flex{% else %}none{% endif %};">
+                            &times;
+                        </button>
+                        <button type="submit" id="searchSubmitBtn" class="btn-ultra search-submit-btn">
+                            <span id="searchBtnText">Scout Player</span>
+                            <span id="searchSpinner" class="search-spinner" style="display: none;"></span>
+                        </button>
+                    </div>
+
+                    <div class="quick-scout-row">
+                        <span class="quick-scout-label">Trending Call-Ups:</span>
+                        <button type="button" class="quick-chip" data-query="Messi">Lionel Messi</button>
+                        <button type="button" class="quick-chip" data-query="Mbappe">Kylian Mbappé</button>
+                        <button type="button" class="quick-chip" data-query="Haaland">Erling Haaland</button>
+                        <button type="button" class="quick-chip" data-query="Bellingham">Jude Bellingham</button>
+                        <button type="button" class="quick-chip" data-query="Salah">Mohamed Salah</button>
+                    </div>
+                </form>
+
+                <!-- Error Banner -->
+                <div id="searchErrorBanner" class="auth-alert auth-alert-danger" style="margin-top: 1.5rem; {% if not search_error %}display: none;{% endif %}">
+                    {{ search_error or '' }}
+                </div>
+            </section>
+
+            <!-- Players Shortlist Card -->
+            <div class="bento-card bento-shortlist-card" style="margin-bottom: 2.25rem; padding: 2rem 2.5rem;">
+                <div class="flex justify-between items-center" style="margin-bottom: 0.5rem;">
+                    <span class="card-tag tag-green" style="margin-bottom: 0;">Watchlist</span>
+                    <span id="shortlistSubCount" class="shortlist-meta">0 Players Pinned</span>
+                </div>
+                <h3 style="font-size: 1.45rem;">Players Shortlist</h3>
+                <p style="font-size: 0.96rem;">Pin standout players from your scouting search to keep track of priority targets.</p>
+                <div id="shortlistTray" class="shortlist-tray">
+                    <div class="shortlist-empty">
+                        Search above and click <strong>+ Watchlist</strong> on any player profile to pin them here.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic Results Showcase -->
+            <section id="scoutingResultsSection" class="scouting-results-section" style="{% if not players %}display: none;{% endif %}">
+
+                <!-- Spotlight Player Dossier -->
+                <div id="playerSpotlightCard" class="spotlight-dossier-card">
+                    <!-- Populated dynamically or from initial server render -->
+                </div>
+
+                <!-- Filter & Results Bar -->
+                <div class="results-toolbar">
+                    <div class="results-count-wrap">
+                        <h3 class="results-heading">Scouting Report</h3>
+                        <span id="resultsCountBadge" class="results-count-badge">{{ players|length if players else 0 }} Profiles Found</span>
+                    </div>
+
+                    <div class="position-filters" id="positionFilters" role="tablist">
+                        <button type="button" class="filter-pill active" data-pos="all">All</button>
+                        <button type="button" class="filter-pill" data-pos="Attacker">Attackers</button>
+                        <button type="button" class="filter-pill" data-pos="Midfielder">Midfielders</button>
+                        <button type="button" class="filter-pill" data-pos="Defender">Defenders</button>
+                        <button type="button" class="filter-pill" data-pos="Goalkeeper">Goalkeepers</button>
+                    </div>
+                </div>
+
+                <!-- Player Bento Grid -->
+                <div id="playersBentoGrid" class="players-bento-grid">
+                    <!-- Populated via JS -->
+                </div>
+            </section>
+
+            <!-- Empty State when a search returned 0 results -->
+            <div id="emptyResultsCard" class="bento-card text-center empty-scout-card" style="{% if not (search_query and not players and not search_error) %}display: none;{% endif %}">
+                <div class="empty-scout-icon">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"></path>
+                    </svg>
+                </div>
+                <h3>No Player Profiles Found</h3>
+                <p style="margin-inline: auto; max-width: 460px; margin-top: 0.5rem;">
+                    We couldn't find any players matching "<span id="emptyQueryText">{{ search_query or '' }}</span>". Try searching by last name or at least 3 characters.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pass initial server-rendered players and active league budget summary to JavaScript -->
+    <script id="initialPlayersData" type="application/json">
+        {{ (players or []) | tojson }}
+    </script>
+    <script id="initialTeamSummaryData" type="application/json">
+        {{ {
+            "league_code": user_league.code if user_league else None,
+            "league_name": user_league.name if user_league else None,
+            "user_team_name": user_league.user_team_name if user_league else None,
+            "summary": team_summary
+        } | tojson }}
+    </script>
+
+    <script src="{{ url_for('static', filename='js/home.js') }}"></script>
+
+
+    <!-- Footer -->
+    <footer style="text-align: center; padding: 25px;">
+
+        <p>&copy; 2026 Call-Ups Fantasy</p>
+
+        <div class="footer-legal-links">
+            <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a>
+            <span>|</span>
+            <a href="{{ url_for('terms_of_service') }}">Terms of Service</a>
+        </div>
+
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/home.js') }}"></script>
+</body>
+</html>

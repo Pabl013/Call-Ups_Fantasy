@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leagues — Call-Ups Fantasy</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+</head>
+<body>
+
+    {% include '_navbar.html' %}
+
+    <div class="dashboard-wrapper">
+        <div class="container container-sm">
+            <!-- Flash messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <div class="dashboard-hero text-center" style="margin-bottom: 2.5rem;">
+                <span class="eyebrow-pill">
+                    Competition Hub &bull; {{ league_cards|length }} {{ 'League' if league_cards|length == 1 else 'Leagues' }}
+                </span>
+                <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
+                    Your Leagues.
+                </h1>
+                <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1.75rem; font-size: 1.15rem;">
+                    All leagues you are in. Open any league to manage your drafted squad or enter its draft room.
+                </p>
+                <a href="{{ url_for('new_league') }}" class="btn-ultra">
+                    + Create New League
+                </a>
+            </div>
+
+            {% if league_cards %}
+                <div class="leagues-directory-grid">
+                    {% for item in league_cards %}
+                        {% set lg = item.league %}
+                        {% set summary = item.team_summary %}
+                        {% set ws = item.weekly_state %}
+                        <article class="bento-card league-directory-card {% if item.is_active %}is-active-league{% endif %}">
+                            <div>
+                                <div class="flex justify-between items-center" style="gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                                    {% if item.is_active %}
+                                        <span class="card-tag tag-green" style="margin-bottom: 0;">
+                                            Currently Open &bull; #{{ lg.code }}
+                                        </span>
+                                    {% else %}
+                                        <span class="card-tag tag-blue" style="margin-bottom: 0;">
+                                            League #{{ lg.code }}
+                                        </span>
+                                    {% endif %}
+
+                                    <span class="league-draft-progress">
+                                        {% if summary.draft_complete %}
+                                            Draft Complete ({{ summary.drafted_count }}/{{ summary.total_slots }})
+                                        {% elif summary.drafted_count > 0 %}
+                                            {{ summary.drafted_count }}/{{ summary.total_slots }} Signed
+                                        {% else %}
+                                            0/{{ summary.total_slots }} Signed
+                                        {% endif %}
+                                    </span>
+                                </div>
+
+                                <h3>{{ lg.name or ('League #' ~ lg.code) }}</h3>
+                                <p style="margin-top: 0.35rem; font-size: 0.96rem;">
+                                    Your Club: <strong style="color: #5ef27e;">{{ lg.user_team_name or (current_user.username ~ ' FC') }}</strong>
+                                    &bull; <strong>{{ lg.bot_count + 1 }}</strong> Total Teams ({{ lg.bot_count }} AI {{ 'Bot' if lg.bot_count == 1 else 'Bots' }})
+                                </p>
+                                <p style="margin-top: 0.3rem; font-size: 0.9rem; color: #d1d1d6;">
+                                    Weekly Total ({{ ws.week_label }}): <strong style="color: #ffd60a;">{{ ws.user_weekly_points }} pts</strong> ({{ ws.user_locked_count }}/{{ ws.total_xi_slots }} XI Locked &bull; Rank #{{ ws.user_rank }}/{{ ws.total_teams }})
+                                </p>
+                                <p style="margin-top: 0.25rem; font-size: 0.88rem; color: #a1a1a6;">
+                                    Available Budget: <strong style="color: #5ef27e;">{{ summary.remaining_budget_label }}</strong> / {{ summary.max_budget_label }} Max
+                                </p>
+
+                                {% if ws and ws.weekly_standings %}
+                                    <div style="margin-top: 1rem;">
+                                        <span class="mini-section-label">Weekly Club Standings ({{ ws.weekly_standings|length }})</span>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">
+                                            {% for st in ws.weekly_standings %}
+                                                <span class="club-pill {% if st.is_user %}club-pill-you{% endif %}">
+                                                    #{{ st.rank }} {% if st.is_user %}YOU &bull; {% endif %}{{ st.team_name }} &bull; <strong class="club-pill-pts">{{ st.weekly_points }} pts</strong>
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% elif lg.teams %}
+                                    <div style="margin-top: 1rem;">
+                                        <span class="mini-section-label">League Clubs ({{ lg.teams|length }})</span>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">
+                                            {% for tm in lg.teams %}
+                                                <span class="club-pill {% if tm.is_user %}club-pill-you{% endif %}">
+                                                    {% if tm.is_user %}YOU &bull; {{ tm.name }} ({{ tm.remaining_budget_label }}){% else %}{{ tm.name }} ({{ tm.remaining_budget_label }}){% endif %}
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endif %}
+
+                                <div style="margin-top: 0.95rem;">
+                                    <span class="mini-section-label">Eligible Player Pools ({{ lg.leagues|length }})</span>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                                        {% for fl in lg.leagues %}
+                                            <span class="subtle-pill">
+                                                {{ fl.name }} ({{ fl.country }})
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="league-card-actions">
+                                {% if item.is_active %}
+                                    <a href="{{ url_for('team_page') }}" class="btn-ultra">
+                                        View My Team &rarr;
+                                    </a>
+                                    <a href="{{ url_for('draftRoom') }}" class="btn-glass-ultra btn-compact">
+                                        Enter Draft Room
+                                    </a>
+                                {% else %}
+                                    <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="next" value="team">
+                                        <button type="submit" class="btn-ultra">
+                                            Open &amp; View Team &rarr;
+                                        </button>
+                                    </form>
+                                    <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="next" value="draft">
+                                        <button type="submit" class="btn-glass-ultra btn-compact">
+                                            Draft Room
+                                        </button>
+                                    </form>
+                                    <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="next" value="leagues">
+                                        <button type="submit" class="btn-glass-ultra btn-compact">
+                                            Set Active
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="bento-card text-center empty-scout-card">
+                    <div class="empty-scout-icon">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0"></path>
+                        </svg>
+                    </div>
+                    <h3>You Aren't in Any Leagues Yet</h3>
+                    <p style="margin-inline: auto; max-width: 480px; margin-top: 0.5rem; margin-bottom: 1.75rem;">
+                        Create your first fantasy league, choose which world football leagues are in play, and draft your club!
+                    </p>
+                    <a href="{{ url_for('new_league') }}" class="btn-ultra">
+                        + Create Your First League
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <footer style="text-align: center; padding: 25px;">
+    <p>&copy; 2026 Call-Ups Fantasy</p>
+
+    <div class="footer-legal-links">
+        <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a>
+        <span>|</span>
+        <a href="{{ url_for('terms_of_service') }}">Terms of Service</a>
+    </div>
+</footer>
+
+</body>
+</html>

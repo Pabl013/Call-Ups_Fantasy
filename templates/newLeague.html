@@ -19,18 +19,7 @@
 <body>
 
     <!-- Navigation Bar -->
-    <nav class="navbar" id="navbar">
-        <div class="glass">
-            <div class="container container-sm flex justify-between items-center">
-                <a href="{{ url_for('landingPage') }}" class="nav-logo">
-                    Call-Ups Fantasy
-                </a>
-                <div class="flex items-center gap-4">
-                    <a href="{{ url_for('index') }}" class="nav-link-pill">Dashboard</a>
-                </div>
-            </div>
-        </div>
-    </nav>
+    {% include '_navbar.html' %}
 
 <!-- Page -->
     <div class="dashboard-wrapper">
@@ -70,12 +59,16 @@
                         <div>
                             <span class="card-tag tag-blue">League Setup</span>
                             <h3>Initialize Your League</h3>
-                            <p>Name your league, customize every club's name, and choose which leagues and player pools are in play.</p>
+                            <p>Name your league, set each club's max budget, customize team names, and choose which leagues are in play.</p>
                         </div>
                         <div class="unified-header-badges">
                             <div id="totalTeamsBadge" class="info-summary-pill">
                                 <span id="totalTeamsNumber" class="info-summary-pill-number">{{ (bot_count or 7) + 1 }}</span>
                                 <span class="info-summary-pill-label">Total Teams</span>
+                            </div>
+                            <div id="teamBudgetBadge" class="info-summary-pill info-summary-pill-green">
+                                <span id="teamBudgetBadgeNumber" class="info-summary-pill-number">${{ team_budget_millions or 100 }}M</span>
+                                <span class="info-summary-pill-label">Max Budget</span>
                             </div>
                             <div id="selectedLeaguesCountBadge" class="info-summary-pill">
                                 <span id="selectedLeaguesNumber" class="info-summary-pill-number">{{ (selected_league_ids | length) if selected_league_ids else 1 }}</span>
@@ -106,6 +99,75 @@
                                     maxlength="100"
                                     required
                                 >
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 0B: Team Max Budget (Default $100M, Modifiable) -->
+                    <div class="unified-section team-budget-section">
+                        <div class="section-header-inline">
+                            <div>
+                                <h4 class="unified-section-title">Team Max Budget</h4>
+                                <p class="unified-section-desc">
+                                    Each club starts with a default <strong>$100M</strong> max budget (customizable below) available to recruit players in the draft or post-draft in the Players tab. Players currently use a <strong>$10.0M</strong> contract placeholder.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="budget-selector-box">
+                            <label for="teamBudgetInput" class="form-field-label">Max Budget Per Team ($ Millions &bull; $10M – $1,000M)</label>
+
+                            <div class="bot-input-row">
+                                <button type="button" id="budgetDecrementBtn" class="stepper-btn" aria-label="Decrease team budget">&minus;</button>
+                                <div class="budget-input-unit-wrap">
+                                    <span class="budget-unit-prefix">$</span>
+                                    <input
+                                        type="number"
+                                        id="teamBudgetInput"
+                                        name="team_budget_millions"
+                                        class="bot-number-input budget-number-input"
+                                        min="10"
+                                        max="1000"
+                                        step="1"
+                                        value="{{ team_budget_millions or 100 }}"
+                                        required
+                                    >
+                                    <span class="budget-unit-suffix">MILLION</span>
+                                </div>
+                                <button type="button" id="budgetIncrementBtn" class="stepper-btn" aria-label="Increase team budget">+</button>
+                            </div>
+
+                            <div class="bot-slider-wrap">
+                                <input
+                                    type="range"
+                                    id="teamBudgetRange"
+                                    class="bot-range-slider budget-range-slider"
+                                    min="10"
+                                    max="300"
+                                    step="5"
+                                    value="{{ [team_budget_millions or 100, 300] | min }}"
+                                >
+                                <div class="bot-slider-ticks">
+                                    <span>$10M</span>
+                                    <span>$100M (Default)</span>
+                                    <span>$200M</span>
+                                    <span>$300M+</span>
+                                </div>
+                            </div>
+
+                            <div class="preset-chips-row">
+                                <span class="preset-label">Quick Budgets:</span>
+                                <button type="button" class="preset-chip budget-preset-chip" data-budget="50">$50M</button>
+                                <button type="button" class="preset-chip budget-preset-chip preset-chip-accent" data-budget="100">$100M (Default)</button>
+                                <button type="button" class="preset-chip budget-preset-chip" data-budget="110">$110M (Full XI)</button>
+                                <button type="button" class="preset-chip budget-preset-chip" data-budget="150">$150M</button>
+                                <button type="button" class="preset-chip budget-preset-chip" data-budget="200">$200M</button>
+                            </div>
+
+                            <div class="bot-breakdown-bar budget-breakdown-bar">
+                                <span>Every Team Receives <strong id="budgetSummaryAmountText">${{ team_budget_millions or 100 }}.0M</strong></span>
+                                <span class="breakdown-plus">&bull;</span>
+                                <span>Up to <strong id="budgetPlayersCapacityText">{{ ((team_budget_millions or 100) // 10) }}</strong> Signings @ $10.0M Placeholder</span>
                             </div>
                         </div>
                     </div>
@@ -215,7 +277,7 @@
                             <div>
                                 <h4 class="unified-section-title">League Teams &amp; Club Names</h4>
                                 <p class="unified-section-desc">
-                                    Set the name for your club and customize any of the AI bot teams (<span id="teamsSectionTotalCount">{{ (bot_count or 7) + 1 }}</span> teams total).
+                                    Set the name for your club and customize any of the AI bot teams (<span id="teamsSectionTotalCount">{{ (bot_count or 7) + 1 }}</span> teams total &bull; <span id="teamsSectionBudgetEach">${{ team_budget_millions or 100 }}.0M</span> max budget each).
                                 </p>
                             </div>
                         </div>
@@ -227,6 +289,7 @@
                                 <div class="team-slot-meta">
                                     <span class="team-slot-role">Your Club</span>
                                     <span class="team-slot-manager">@{{ current_user.username if current_user and current_user.is_authenticated else 'Manager' }}</span>
+                                    <span class="team-budget-pill js-team-budget-pill">${{ team_budget_millions or 100 }}.0M Budget</span>
                                 </div>
                             </div>
                             <div class="team-input-col">
@@ -275,6 +338,7 @@
                                         <div class="team-slot-meta">
                                             <label for="botTeamInput_{{ bot_num }}" class="team-slot-role bot-team-label">Bot #{{ bot_num }}</label>
                                             <span class="team-slot-manager">AI Opponent</span>
+                                            <span class="team-budget-pill js-team-budget-pill">${{ team_budget_millions or 100 }}.0M Budget</span>
                                         </div>
                                     </div>
                                     <div class="team-input-col">
@@ -299,7 +363,7 @@
                         <div class="submit-summary-col">
                             <h4>Ready to Launch Your Call-Ups League?</h4>
                             <p id="finalConfigSummary">
-                                Configuring league with {{ bot_count or 7 }} AI bots and selected global player pools.
+                                Configuring league with {{ bot_count or 7 }} AI bots, ${{ team_budget_millions or 100 }}.0M max budget per team, and selected global player pools.
                             </p>
                         </div>
                         <div class="submit-action-col">
@@ -367,6 +431,16 @@
             const botCountSummaryText = document.getElementById('botCountSummaryText');
             const totalTeamsNumber = document.getElementById('totalTeamsNumber');
 
+            const budgetInput = document.getElementById('teamBudgetInput');
+            const budgetRange = document.getElementById('teamBudgetRange');
+            const budgetDecBtn = document.getElementById('budgetDecrementBtn');
+            const budgetIncBtn = document.getElementById('budgetIncrementBtn');
+            const teamBudgetBadgeNumber = document.getElementById('teamBudgetBadgeNumber');
+            const budgetSummaryAmountText = document.getElementById('budgetSummaryAmountText');
+            const budgetPlayersCapacityText = document.getElementById('budgetPlayersCapacityText');
+            const teamsSectionBudgetEach = document.getElementById('teamsSectionBudgetEach');
+            const budgetPresetChips = document.querySelectorAll('.budget-preset-chip');
+
             const leagueDropdown = document.getElementById('leagueDropdown');
             const addLeagueBtn = document.getElementById('addLeagueBtn');
             const presetTop5Btn = document.getElementById('presetTop5Btn');
@@ -403,6 +477,16 @@
                 return Math.min(15, Math.max(1, parsed));
             }
 
+            function clampBudgetMillions(val) {
+                const parsed = parseInt(val, 10);
+                if (isNaN(parsed)) return 100;
+                return Math.min(1000, Math.max(10, parsed));
+            }
+
+            function formatMillionsLabel(millions) {
+                return `$${Number(millions).toFixed(1)}M`;
+            }
+
             function captureCurrentBotInputs() {
                 botTeamsGrid.querySelectorAll('.bot-team-input').forEach(input => {
                     const idx = parseInt(input.getAttribute('data-bot-index'), 10);
@@ -414,6 +498,7 @@
 
             function renderBotTeamInputs(count) {
                 captureCurrentBotInputs();
+                const currentBudgetLabel = formatMillionsLabel(clampBudgetMillions(budgetInput ? budgetInput.value : 100));
                 const rows = [];
                 for (let i = 0; i < count; i++) {
                     const botNum = i + 1;
@@ -424,6 +509,7 @@
                                 <div class="team-slot-meta">
                                     <label for="botTeamInput_${botNum}" class="team-slot-role bot-team-label">Bot #${botNum}</label>
                                     <span class="team-slot-manager">AI Opponent</span>
+                                    <span class="team-budget-pill js-team-budget-pill">${escapeHtml(currentBudgetLabel)} Budget</span>
                                 </div>
                             </div>
                             <div class="team-input-col">
@@ -452,6 +538,38 @@
                         updateFinalSummary();
                     });
                 });
+            }
+
+            function syncBudgetMillions(newVal, updateInputValue = true) {
+                const millions = clampBudgetMillions(newVal);
+                if (updateInputValue && budgetInput) {
+                    budgetInput.value = millions;
+                }
+                if (budgetRange) {
+                    budgetRange.value = Math.min(300, Math.max(10, millions));
+                }
+                if (teamBudgetBadgeNumber) {
+                    teamBudgetBadgeNumber.textContent = `$${millions}M`;
+                }
+                if (budgetSummaryAmountText) {
+                    budgetSummaryAmountText.textContent = formatMillionsLabel(millions);
+                }
+                if (budgetPlayersCapacityText) {
+                    budgetPlayersCapacityText.textContent = String(Math.floor(millions / 10));
+                }
+                if (teamsSectionBudgetEach) {
+                    teamsSectionBudgetEach.textContent = formatMillionsLabel(millions);
+                }
+                document.querySelectorAll('.js-team-budget-pill').forEach(pill => {
+                    pill.textContent = `${formatMillionsLabel(millions)} Budget`;
+                });
+                budgetPresetChips.forEach(chip => {
+                    const chipVal = parseInt(chip.getAttribute('data-budget'), 10);
+                    chip.classList.toggle('preset-chip-accent', chipVal === millions);
+                });
+                if (budgetDecBtn) budgetDecBtn.disabled = millions <= 10;
+                if (budgetIncBtn) budgetIncBtn.disabled = millions >= 1000;
+                updateFinalSummary();
             }
 
             function syncBotCount(newVal) {
@@ -541,24 +659,51 @@
 
             function updateFinalSummary() {
                 const bots = clampBots(botInput.value);
+                const budgetM = clampBudgetMillions(budgetInput ? budgetInput.value : 100);
                 const count = selectedIds.size;
                 const botWord = bots === 1 ? 'AI bot' : 'AI bots';
                 const lName = (leagueNameInput.value || '').trim() || 'Unnamed League';
                 const uTeam = (userTeamNameInput.value || '').trim() || 'Your Team';
 
                 if (count === 0) {
-                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams) • Please select at least 1 league player pool.`;
+                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams • ${formatMillionsLabel(budgetM)} max budget each) • Please select at least 1 league player pool.`;
                 } else {
                     const names = Array.from(selectedIds)
                         .map(id => leagueMap.get(id)?.name)
                         .filter(Boolean)
                         .join(', ');
-                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams) • Players in play from: ${names}.`;
+                    finalConfigSummary.textContent = `${lName} • ${uTeam} + ${bots} ${botWord} (${bots + 1} total teams • ${formatMillionsLabel(budgetM)} max budget each) • Players in play from: ${names}.`;
                 }
             }
 
             leagueNameInput.addEventListener('input', updateFinalSummary);
             userTeamNameInput.addEventListener('input', updateFinalSummary);
+
+            if (budgetInput) {
+                budgetInput.addEventListener('input', () => {
+                    if (budgetInput.value !== '') {
+                        syncBudgetMillions(budgetInput.value, false);
+                    }
+                });
+                budgetInput.addEventListener('blur', () => syncBudgetMillions(budgetInput.value, true));
+            }
+            if (budgetRange) {
+                budgetRange.addEventListener('input', () => syncBudgetMillions(budgetRange.value, true));
+            }
+            if (budgetDecBtn) {
+                budgetDecBtn.addEventListener('click', () => syncBudgetMillions(clampBudgetMillions(budgetInput.value) - 10, true));
+            }
+            if (budgetIncBtn) {
+                budgetIncBtn.addEventListener('click', () => syncBudgetMillions(clampBudgetMillions(budgetInput.value) + 10, true));
+            }
+            budgetPresetChips.forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const targetBudget = parseInt(chip.getAttribute('data-budget'), 10);
+                    if (!isNaN(targetBudget)) {
+                        syncBudgetMillions(targetBudget, true);
+                    }
+                });
+            });
 
             botInput.addEventListener('input', () => {
                 if (botInput.value !== '') {
@@ -593,6 +738,7 @@
 
             createLeagueForm.addEventListener('submit', (e) => {
                 syncBotCount(botInput.value);
+                syncBudgetMillions(budgetInput ? budgetInput.value : 100, true);
                 if (selectedIds.size === 0 && leagueDropdown.value) {
                     selectedIds.add(leagueDropdown.value);
                     renderSelectedLeagues();
@@ -604,6 +750,7 @@
                 }
             });
 
+            syncBudgetMillions(budgetInput ? budgetInput.value : 100, true);
             syncBotCount(botInput.value);
             renderSelectedLeagues();
         })();
@@ -614,19 +761,9 @@
 
     <p>&copy; 2026 Call-Ups Fantasy</p>
 
-    <div class="footer-legal-links">
-
-        <a href="{{ url_for('privacy_policy') }}">
-            Privacy Policy
-        </a>
-
-        <span>|</span>
-
-        <a href="{{ url_for('terms_of_service') }}">
-            Terms of Service
-        </a>
-
-    </div>
+    <a href="#" class="privacy-link">
+        Privacy Policy
+    </a>
 
 </footer>
 

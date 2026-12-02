@@ -1,378 +1,194 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Sign Up — CallUps Fantasy</title>
 
-    <!-- Fonts -->
-
+    <!-- Fonts: Inter for an SF Pro-like clean aesthetic -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Stylesheets -->
-
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/signup.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/signup.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
 
 </head>
-
 <body>
 
     <!-- Navigation Bar -->
-
     <nav class="navbar" id="navbar">
-
         <div class="glass">
-
             <div class="container container-sm flex justify-between items-center">
-
                 <a href="{{ url_for('landingPage') }}" class="nav-logo">
                     Call-Ups Fantasy
                 </a>
 
                 <div class="flex items-center gap-4">
-
-                    <span style="font-size: 0.85rem; color: var(--apple-muted);">
-                        Already a member?
-                    </span>
-
-                    <a href="{{ url_for('security.login') }}"
-                       class="nav-link"
-                       style="padding: 6px 16px; background: rgba(255,255,255,0.08); border-radius: 9999px; border: 1px solid rgba(255,255,255,0.15);">
+                    <span style="font-size: 0.85rem; color: var(--apple-muted);">Already a member?</span>
+                    <a href="{{ url_for('security.login') }}" class="nav-link" style="padding: 6px 16px; background: rgba(255,255,255,0.08); border-radius: 9999px; border: 1px solid rgba(255,255,255,0.15);">
                         Log in
                     </a>
-
                 </div>
-
             </div>
-
         </div>
-
     </nav>
 
-
     <!-- Signup Section -->
-
     <main class="signup-section">
-
         <div class="container text-center">
-
-            <!-- Signup Title -->
-
+            <!-- Sign up title, not in signup block -->
             <div class="signup-hero">
-
                 <h1 class="hero-title">
                     Create Your Account.
                 </h1>
-
                 <p class="hero-subtitle">
                     Step into the world's most elite fantasy soccer experience.
                 </p>
-
             </div>
-
 
             <!-- Signup Form Block -->
-
             <div class="signup-block">
-
-                <!-- Flash error/info messages -->
-
+                
+                <!-- Flash error/info messages if any -->
                 {% with messages = get_flashed_messages(with_categories=true) %}
-
                     {% if messages %}
-
                         {% for category, message in messages %}
-
                             <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
-
                                 {{ message }}
-
                             </div>
-
                         {% endfor %}
-
                     {% endif %}
-
                 {% endwith %}
 
-
-                <!-- Form-level validation errors -->
-
+                <!-- Form-level validation errors from Flask-Security -->
                 {% if register_user_form.errors %}
-
                     <div class="auth-alert auth-alert-danger">
-
                         {% for field_name, errors in register_user_form.errors.items() %}
-
                             {% for err in errors %}
-
                                 <div>{{ err }}</div>
-
                             {% endfor %}
-
                         {% endfor %}
-
                     </div>
-
                 {% endif %}
 
-
                 <!-- Client-side error banner -->
+                <div id="clientErrorBox" class="auth-alert auth-alert-danger" style="display: none;"></div>
 
-                <div id="clientErrorBox"
-                     class="auth-alert auth-alert-danger"
-                     style="display: none;">
-                </div>
-
-
-                <!-- Registration Form -->
-
-                <form action="{{ url_for('security.register') }}"
-                      method="POST"
-                      id="signupForm"
-                      onsubmit="return submitSignupForm(event)">
-
+                <!-- Registration Form with Submit Function -->
+                <form action="{{ url_for('security.register') }}" method="POST" id="signupForm" onsubmit="return submitSignupForm(event)">
                     {{ register_user_form.hidden_tag() }}
 
-
-                    <!-- Username -->
-
                     <div class="form-group">
-
-                        <label class="form-label" for="username">
-                            Username
-                        </label>
-
-                        {{ register_user_form.username(
-                            class="form-input",
-                            id="username",
-                            placeholder="Choose a username",
-                            required=True,
-                            autocomplete="username"
-                        ) }}
-
+                        <label class="form-label" for="username">Username</label>
+                        {{ register_user_form.username(class="form-input", id="username", placeholder="Choose a username", required=True, autocomplete="username") }}
                         {% if register_user_form.username.errors %}
-
                             {% for err in register_user_form.username.errors %}
-
                                 <span class="field-error">{{ err }}</span>
-
                             {% endfor %}
-
                         {% endif %}
-
                     </div>
 
-
-                    <!-- Email Address -->
-
                     <div class="form-group">
-
-                        <label class="form-label" for="email">
-                            Email Address
-                        </label>
-
-                        {{ register_user_form.email(
-                            class="form-input",
-                            id="email",
-                            placeholder="name@example.com",
-                            required=True,
-                            autocomplete="email"
-                        ) }}
-
+                        <label class="form-label" for="email">Email Address</label>
+                        {{ register_user_form.email(class="form-input", id="email", placeholder="name@example.com", required=True, autocomplete="email") }}
                         {% if register_user_form.email.errors %}
-
                             {% for err in register_user_form.email.errors %}
-
                                 <span class="field-error">{{ err }}</span>
-
                             {% endfor %}
-
                         {% endif %}
-
                     </div>
-
-
-                    <!-- Password -->
 
                     <div class="form-group">
-
-                        <label class="form-label" for="password">
-                            Password
-                        </label>
-
-                        {{ register_user_form.password(
-                            class="form-input",
-                            id="password",
-                            placeholder="••••••••••••",
-                            required=True,
-                            autocomplete="new-password"
-                        ) }}
-
+                        <label class="form-label" for="password">Password</label>
+                        {{ register_user_form.password(class="form-input", id="password", placeholder="••••••••••••", required=True, autocomplete="new-password") }}
                         {% if register_user_form.password.errors %}
-
                             {% for err in register_user_form.password.errors %}
-
                                 <span class="field-error">{{ err }}</span>
-
                             {% endfor %}
-
                         {% endif %}
-
                     </div>
-
-
-                    <!-- Confirm Password -->
 
                     {% if register_user_form.password_confirm %}
-
-                        <div class="form-group">
-
-                            <label class="form-label" for="password_confirm">
-                                Confirm Password
-                            </label>
-
-                            {{ register_user_form.password_confirm(
-                                class="form-input",
-                                id="password_confirm",
-                                placeholder="••••••••••••",
-                                required=True,
-                                autocomplete="new-password"
-                            ) }}
-
-                            {% if register_user_form.password_confirm.errors %}
-
-                                {% for err in register_user_form.password_confirm.errors %}
-
-                                    <span class="field-error">{{ err }}</span>
-
-                                {% endfor %}
-
-                            {% endif %}
-
-                        </div>
-
+                    <div class="form-group">
+                        <label class="form-label" for="password_confirm">Confirm Password</label>
+                        {{ register_user_form.password_confirm(class="form-input", id="password_confirm", placeholder="••••••••••••", required=True, autocomplete="new-password") }}
+                        {% if register_user_form.password_confirm.errors %}
+                            {% for err in register_user_form.password_confirm.errors %}
+                                <span class="field-error">{{ err }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
                     {% endif %}
 
-
-                    <!-- Submit Button -->
-
-                    <button type="submit"
-                            class="btn-auth"
-                            id="submit"
-                            name="submit">
-
-                        Create Account
-
-                    </button>
-
+                    <!-- Form Submit Function -->
+                    <button type="submit" class="btn-auth" id="submit" name="submit">Create Account</button>
                 </form>
 
-
-                <!-- Login Link -->
-
                 <div class="signup-footer-links">
-
-                    Already have an account?
-
-                    <a href="{{ url_for('security.login') }}" class="auth-link">
-                        Log in
-                    </a>
-
+                    Already have an account? 
+                    <a href="{{ url_for('security.login') }}" class="auth-link">Log in</a>
                 </div>
 
             </div>
 
         </div>
-
     </main>
 
+    <!-- Footer identical to Landing Page -->
+   <footer class="footer">
+    <div class="container container-sm">
 
-    <!-- Footer -->
+        <div class="footer-grid">
 
-    <footer class="footer">
-
-        <div class="container container-sm">
-
-            <div class="footer-grid">
-
-                <div class="footer-col">
-
-                    <h4>Account</h4>
-
-                    <ul>
-
-                        <li><a href="#">Manage ID</a></li>
-
-                        <li><a href="#">Billing</a></li>
-
-                    </ul>
-
-                </div>
-
-
-                <div class="footer-col">
-
-                    <h4>About</h4>
-
-                    <ul>
-
-                        <li><a href="#">Newsroom</a></li>
-
-                        <li><a href="#">Careers</a></li>
-
-                        <li>
-                            <a href="{{ url_for('privacy_policy') }}">
-                                Privacy Policy
-                            </a>
-                        </li>
-
-                    </ul>
-
-                </div>
-
+            <div class="footer-col">
+                <h4>Account</h4>
+                <ul>
+                    <li><a href="#">Manage ID</a></li>
+                    <li><a href="#">Billing</a></li>
+                </ul>
             </div>
 
+            <div class="footer-col">
+                <h4>About</h4>
+                <ul>
+                    <li><a href="#">Newsroom</a></li>
+                    <li><a href="#">Careers</a></li>
+                    <li>
+                        <a href="{{ url_for('privacy_policy') }}">
+                            Privacy Policy
+                        </a>
+                    </li>
+                </ul>
+            </div>
 
-            <!-- Copyright and Legal Links -->
+        </div>
 
-            <div class="footer-bottom">
+        <div class="footer-bottom">
 
-                <p>
-                    Copyright &copy; 2026 Call-Ups Fantasy.
-                    All rights reserved.
-                </p>
+            <p>Copyright &copy; 2026 Call-Ups Fantasy. All rights reserved.</p>
 
-                <div class="footer-legal-links">
+            <div class="footer-legal-links">
 
-                    <a href="{{ url_for('privacy_policy') }}">
-                        Privacy Policy
-                    </a>
+                <a href="{{ url_for('privacy_policy') }}">
+                    Privacy Policy
+                </a>
 
-                    <span class="divider"></span>
+                <span class="divider"></span>
 
-                    <a href="{{ url_for('terms_of_service') }}">
-                        Terms of Service
-                    </a>
-
-                </div>
+                <a href="{{ url_for('terms_of_service') }}">
+                    Terms of Service
+                </a>
 
             </div>
 
         </div>
 
-    </footer>
+    </div>
+</footer>
 
-
-    <!-- Client-Side Validation Script -->
-
+    <!-- Submit Function & Client-Side Validation Script -->
     <script src="{{ url_for('static', filename='js/signup.js') }}"></script>
-
 </body>
-
 </html>

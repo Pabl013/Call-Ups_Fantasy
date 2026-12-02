@@ -72,9 +72,69 @@ body {
 }
 
 .nav-logo {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: -0.02em;
+    color: #ffffff;
+    white-space: nowrap;
+}
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+}
+
+@media (min-width: 768px) {
+    .nav-links { gap: 2.25rem; }
+}
+
+.nav-link {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: rgba(245, 245, 247, 0.72);
+    letter-spacing: 0.01em;
+    padding: 6px 12px;
+    border-radius: 9999px;
+    transition: all 0.25s ease;
+}
+
+.nav-link:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.nav-link.active {
+    color: #ffffff;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-user-handle {
+    display: none;
+    font-size: 0.82rem;
+    color: var(--apple-muted);
+    font-weight: 500;
+}
+
+@media (min-width: 640px) {
+    .nav-user-handle { display: inline-block; }
+}
+
+.nav-logout-pill {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: rgba(245, 245, 247, 0.9);
+    padding: 6px 14px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: all 0.25s ease;
+    white-space: nowrap;
+}
+
+.nav-logout-pill:hover {
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
 }
 
@@ -1014,4 +1074,98 @@ body {
     height: 44px;
     font-size: 0.92rem;
     border-radius: 14px;
+}
+
+/* Team Max Budget Section & Badges */
+.info-summary-pill-green {
+    background: rgba(48, 209, 88, 0.16);
+    border-color: rgba(48, 209, 88, 0.45);
+    color: #5ef27e;
+}
+
+.info-summary-pill-green .info-summary-pill-label {
+    color: #5ef27e;
+}
+
+.team-budget-section {
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.budget-selector-box {
+    margin-top: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.05rem;
+}
+
+.budget-input-unit-wrap {
+    flex: 1;
+    height: 48px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    display: flex;
+    align-items: center;
+    padding: 0 1rem;
+    gap: 0.4rem;
+    transition: all 0.25s var(--ease-apple);
+}
+
+.budget-input-unit-wrap:focus-within {
+    border-color: #30d158;
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 4px rgba(48, 209, 88, 0.2);
+}
+
+.budget-unit-prefix {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #5ef27e;
+}
+
+.budget-unit-suffix {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--apple-muted);
+}
+
+.budget-number-input {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    height: 100%;
+    padding: 0;
+}
+
+.budget-range-slider::-webkit-slider-thumb {
+    border-color: #30d158;
+}
+
+.budget-range-slider::-moz-range-thumb {
+    border-color: #30d158;
+}
+
+.budget-breakdown-bar {
+    border-color: rgba(48, 209, 88, 0.25);
+    background: rgba(48, 209, 88, 0.07);
+    flex-wrap: wrap;
+}
+
+.budget-breakdown-bar strong {
+    color: #5ef27e;
+}
+
+.team-budget-pill {
+    display: inline-block;
+    margin-top: 0.3rem;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background: rgba(48, 209, 88, 0.15);
+    border: 1px solid rgba(48, 209, 88, 0.35);
+    color: #5ef27e;
+    width: fit-content;
 }
