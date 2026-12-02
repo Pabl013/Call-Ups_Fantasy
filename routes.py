@@ -11,7 +11,13 @@ from flask import (
 )
 from flask_security import auth_required, current_user
 
-from constants import DEFAULT_BOT_TEAM_NAMES
+from constants import (
+    DEFAULT_BOT_TEAM_NAMES,
+    DEFAULT_TEAM_BUDGET_MILLIONS,
+    MAX_TEAM_BUDGET_MILLIONS,
+    MIN_TEAM_BUDGET_MILLIONS,
+    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+)
 from extensions import db
 from models import League
 from services.draft_service import (
@@ -20,6 +26,8 @@ from services.draft_service import (
     get_open_pos_codes,
     get_or_init_draft_state,
     get_team_for_pick_index,
+    get_team_remaining_budget,
+    record_passed_pick_on_state,
     record_pick_on_state,
     resolve_active_league_for_draft,
     save_league_draft_state,
@@ -32,10 +40,12 @@ from services.football_api import (
 from services.league_service import (
     build_league_teams,
     build_user_team_view,
+    format_budget_millions,
     generate_league_code,
     get_user_leagues,
     load_leagues,
     normalize_chosen_leagues,
+    recruit_player_to_user_team,
     resolve_user_active_league,
     save_leagues,
 )
@@ -92,6 +102,7 @@ def team_page():
 @auth_required()
 def players_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
+    team_summary = build_user_team_view(active_league)
 
     search_query = (request.values.get("q") or request.values.get("player_name") or "").strip()
     players = []
@@ -112,6 +123,7 @@ def players_page():
         search_error=search_error,
         user_leagues=user_leagues,
         user_league=active_league,
+        team_summary=team_summary,
         active_tab="players",
     )
 
@@ -128,6 +140,27 @@ def api_player_search():
         return jsonify({"error": str(err), "players": []}), 400
     except requests.RequestException:
         return jsonify({"error": "Unable to reach the API-Football service right now.", "players": []}), 502
+
+
+@auth_required()
+def api_recruit_player():
+    active_league, _ = resolve_user_active_league(current_user)
+    payload = request.get_json(silent=True) or {}
+    requested_code = str(payload.get("league_code") or (active_league.get("code") if active_league else "")).strip()
+    raw_player = payload.get("player")
+
+    if not requested_code:
+        return jsonify({"error": "Please create or select an active league before recruiting players."}), 400
+
+    result, err_msg = recruit_player_to_user_team(requested_code, current_user, raw_player)
+    if err_msg:
+        refreshed_league, _ = resolve_user_active_league(current_user)
+        return jsonify({
+            "error": err_msg,
+            "team_summary": build_user_team_view(refreshed_league),
+        }), 400
+
+    return jsonify(result)
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +194,7 @@ def select_league(league_code):
     chosen = next((lg for lg in user_leagues if str(lg["code"]) == str(league_code)), None)
     if chosen:
         session["active_league_code"] = chosen["code"]
-        session["league_config"] = chosen
+        session.pop("league_config", None)
         flash(f"Switched active league to {chosen['name']} (#{chosen['code']}).", "info")
     else:
         flash("Could not find that league under your account.", "error")
@@ -183,6 +216,7 @@ def new_league():
     available_leagues = get_first_division_leagues()
     league_lookup = {league["id"]: league for league in available_leagues}
     bot_count = 7
+    team_budget_millions = DEFAULT_TEAM_BUDGET_MILLIONS
     selected_league_ids = ["39"] if "39" in league_lookup else [available_leagues[0]["id"]]
     league_name = ""
     user_team_name = ""
@@ -192,6 +226,7 @@ def new_league():
         league_name = (request.form.get("league_name") or "").strip()
         user_team_name = (request.form.get("user_team_name") or "").strip()
         raw_bot_count = (request.form.get("bot_count") or "").strip()
+        raw_budget_millions = (request.form.get("team_budget_millions") or "").strip()
         raw_bot_team_names = request.form.getlist("bot_team_names")
         submitted_leagues = request.form.getlist("leagues")
         dropdown_fallback = (request.form.get("league_dropdown") or "").strip()
@@ -224,6 +259,20 @@ def new_league():
         except ValueError:
             errors.append("Please enter a valid number of bots between 1 and 15.")
 
+        if raw_budget_millions:
+            try:
+                budget_val = int(round(float(raw_budget_millions)))
+                if not (MIN_TEAM_BUDGET_MILLIONS <= budget_val <= MAX_TEAM_BUDGET_MILLIONS):
+                    errors.append(
+                        f"Team max budget must be between ${MIN_TEAM_BUDGET_MILLIONS}M and ${MAX_TEAM_BUDGET_MILLIONS}M."
+                    )
+                else:
+                    team_budget_millions = budget_val
+            except ValueError:
+                errors.append(
+                    f"Please enter a valid team budget in millions (between {MIN_TEAM_BUDGET_MILLIONS} and {MAX_TEAM_BUDGET_MILLIONS})."
+                )
+
         # Collect and validate names for every bot team (1 .. bot_count)
         cleaned_bot_names = []
         for i in range(bot_count):
@@ -251,6 +300,7 @@ def new_league():
                 "newLeague.html",
                 available_leagues=available_leagues,
                 bot_count=bot_count,
+                team_budget_millions=team_budget_millions,
                 selected_league_ids=selected_league_ids,
                 league_name=league_name,
                 user_team_name=user_team_name,
@@ -259,15 +309,23 @@ def new_league():
                 active_tab="leagues",
             )
 
+        team_budget = team_budget_millions * 1_000_000
         selected_leagues = normalize_chosen_leagues([league_lookup[lid] for lid in valid_selected_ids])
         all_leagues = load_leagues()
         league_code = generate_league_code(all_leagues.keys())
-        teams = build_league_teams(user_team_name, bot_team_names, current_user.username, selected_leagues)
+        teams = build_league_teams(
+            user_team_name,
+            bot_team_names,
+            current_user.username,
+            selected_leagues,
+            team_budget=team_budget,
+        )
 
         db_league = League(
             code=league_code,
             name=league_name,
             number_of_bots=bot_count,
+            team_budget=team_budget,
             user_team_name=user_team_name,
             bot_team_names=bot_team_names,
             teams=teams,
@@ -284,6 +342,9 @@ def new_league():
             "creator_id": current_user.id,
             "creator_username": current_user.username,
             "bot_count": bot_count,
+            "team_budget": team_budget,
+            "team_budget_millions": team_budget_millions,
+            "team_budget_label": format_budget_millions(team_budget),
             "user_team_name": user_team_name,
             "bot_team_names": bot_team_names,
             "team_names": [user_team_name, *bot_team_names],
@@ -296,11 +357,11 @@ def new_league():
         save_leagues(all_leagues)
 
         session["active_league_code"] = league_code
-        session["league_config"] = league_settings
+        session.pop("league_config", None)
         league_names = ", ".join(f"{l['name']} ({l['country']})" for l in selected_leagues)
         bot_label = "bot" if bot_count == 1 else "bots"
         flash(
-            f'"{league_name}" (League #{league_code}) created! Your team "{user_team_name}" is set to compete against {bot_count} {bot_label} ({bot_count + 1} total teams) with active player pools from: {league_names}.',
+            f'"{league_name}" (League #{league_code}) created! Every club starts with a {format_budget_millions(team_budget)} max budget. Your team "{user_team_name}" is set to compete against {bot_count} {bot_label} ({bot_count + 1} total teams) with active player pools from: {league_names}.',
             "info",
         )
         return redirect(url_for("leagues_page"))
@@ -309,6 +370,7 @@ def new_league():
         "newLeague.html",
         available_leagues=available_leagues,
         bot_count=bot_count,
+        team_budget_millions=team_budget_millions,
         selected_league_ids=selected_league_ids,
         league_name=league_name,
         user_team_name=user_team_name,
@@ -351,6 +413,7 @@ def api_draft_pick():
 
     payload = request.get_json(silent=True) or {}
     auto_best = bool(payload.get("auto"))
+    pass_pick = bool(payload.get("pass_pick"))
     requested_player_id = payload.get("player_id")
 
     round_1_order = draft_state["round_1_order"]
@@ -362,10 +425,28 @@ def api_draft_pick():
         save_league_draft_state(str(active_league.get("code") or ""), draft_state)
         return jsonify({"draft": build_draft_payload(active_league, draft_state, player_pool)})
 
-    drafted_ids = {pk["player"]["id"] for pk in draft_state["picks"] if pk.get("player")}
+    if pass_pick:
+        record_passed_pick_on_state(
+            draft_state,
+            on_clock_team,
+            round_num,
+            pick_in_round,
+            pick_label,
+            pass_reason="Passed (Saved Budget)",
+        )
+        bot_picks = advance_bots_until_user_turn(draft_state, player_pool, chosen_leagues)
+        save_league_draft_state(str(active_league.get("code") or ""), draft_state)
+        return jsonify({
+            "passed_pick": True,
+            "bot_picks": bot_picks,
+            "draft": build_draft_payload(active_league, draft_state, player_pool),
+        })
+
+    drafted_ids = {pk["player"]["id"] for pk in draft_state["picks"] if isinstance(pk.get("player"), dict)}
     available_players = [p for p in player_pool if p["id"] not in drafted_ids]
     user_roster = draft_state["rosters"].get("user", [])
     open_positions = get_open_pos_codes(user_roster)
+    user_rem_budget = get_team_remaining_budget(draft_state, on_clock_team)
 
     allowed_league_ids = set(str(lid) for lid in on_clock_team.get("eligible_league_ids") or draft_state["chosen_league_ids"])
 
@@ -374,10 +455,28 @@ def api_draft_pick():
         selected_player = next(
             (
                 p for p in available_players
-                if str(p.get("league_id")) in allowed_league_ids and p.get("pos_code") in open_positions
+                if str(p.get("league_id")) in allowed_league_ids
+                and p.get("pos_code") in open_positions
+                and int(p.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE) <= user_rem_budget
             ),
             None,
         )
+        if not selected_player and user_rem_budget < PLACEHOLDER_PLAYER_CONTRACT_VALUE:
+            record_passed_pick_on_state(
+                draft_state,
+                on_clock_team,
+                round_num,
+                pick_in_round,
+                pick_label,
+                pass_reason="Budget Cap Reached",
+            )
+            bot_picks = advance_bots_until_user_turn(draft_state, player_pool, chosen_leagues)
+            save_league_draft_state(str(active_league.get("code") or ""), draft_state)
+            return jsonify({
+                "passed_pick": True,
+                "bot_picks": bot_picks,
+                "draft": build_draft_payload(active_league, draft_state, player_pool),
+            })
     elif requested_player_id is not None:
         try:
             target_pid = int(requested_player_id)
@@ -394,6 +493,12 @@ def api_draft_pick():
     if selected_player.get("pos_code") not in open_positions:
         return jsonify({
             "error": f"All {selected_player.get('pos_code')} slots on your Starting XI roster are already full. Please draft an open position ({', '.join(sorted(open_positions))})."
+        }), 400
+
+    player_cost = int(selected_player.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
+    if user_rem_budget < player_cost:
+        return jsonify({
+            "error": f"Insufficient available budget to recruit {selected_player.get('name')}: {format_budget_millions(user_rem_budget)} left, {format_budget_millions(player_cost)} contract required."
         }), 400
 
     record_pick_on_state(draft_state, on_clock_team, selected_player, round_num, pick_in_round, pick_label)
@@ -433,6 +538,7 @@ def register_routes(app: Flask) -> None:
     app.add_url_rule("/team", view_func=team_page)
     app.add_url_rule("/players", view_func=players_page, methods=["GET", "POST"])
     app.add_url_rule("/api/players/search", view_func=api_player_search)
+    app.add_url_rule("/api/players/recruit", view_func=api_recruit_player, methods=["POST"])
 
     # League Management
     app.add_url_rule("/leagues", view_func=leagues_page)

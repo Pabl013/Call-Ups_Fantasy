@@ -7,6 +7,8 @@ from constants import (
     FALLBACK_FIRST_DIVISION_LEAGUES,
     FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY,
     MULTI_COUNTRY_NAMES,
+    PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
     POSITION_CODE_MAP,
 )
 from services.cache_service import cache_load, get_cached, set_cached
@@ -85,6 +87,17 @@ def get_first_division_leagues() -> list[dict]:
     return first_division_leagues
 
 
+def _attach_placeholder_contract(player: dict) -> dict:
+    enriched = dict(player)
+    pos_full, pos_code = normalize_position(enriched.get("position") or enriched.get("pos_code"))
+    if not enriched.get("position"):
+        enriched["position"] = pos_full
+    enriched["pos_code"] = enriched.get("pos_code") if enriched.get("pos_code") in {"ATT", "MID", "DEF", "GK"} else pos_code
+    enriched["contract_value"] = PLACEHOLDER_PLAYER_CONTRACT_VALUE
+    enriched["contract_label"] = PLACEHOLDER_PLAYER_CONTRACT_LABEL
+    return enriched
+
+
 def playerRequest(playerName: str) -> list[dict]:
     cleanName = playerName.strip()
     if len(cleanName) < 3:
@@ -97,40 +110,79 @@ def playerRequest(playerName: str) -> list[dict]:
     # Check the permanent cache first
     results = get_cached(cache_key)
     if results is None:
-        response = requests.get(
-            f"{BASE_URL}/players/profiles",
-            headers=HEADERS,
-            params={"search": api_search_term},
-            timeout=10,
-        )
-        response.raise_for_status()
+        try:
+            response = requests.get(
+                f"{BASE_URL}/players/profiles",
+                headers=HEADERS,
+                params={"search": api_search_term},
+                timeout=10,
+            )
+            response.raise_for_status()
 
-        results = []
-        for entry in response.json().get("response", []):
-            p = entry.get("player", {})
-            results.append({
-                "id": p.get("id"),
-                "name": p.get("name"),
-                "firstname": p.get("firstname"),
-                "lastname": p.get("lastname"),
-                "nationality": p.get("nationality"),
-                "age": p.get("age"),
-                "position": p.get("position"),
-                "photo": p.get("photo"),
-            })
-        set_cached(cache_key, results)
+            results = []
+            for entry in response.json().get("response", []):
+                p = entry.get("player", {})
+                results.append({
+                    "id": p.get("id"),
+                    "name": p.get("name"),
+                    "firstname": p.get("firstname"),
+                    "lastname": p.get("lastname"),
+                    "nationality": p.get("nationality"),
+                    "age": p.get("age"),
+                    "position": p.get("position"),
+                    "photo": p.get("photo"),
+                    "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+                    "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+                })
+            set_cached(cache_key, results)
+        except requests.RequestException:
+            # Fallback to curated player pools if API-Football is unreachable
+            def _fold(s: str) -> str:
+                return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower()
+
+            needle = _fold(cleanName)
+            fallback_matches = []
+            seen_ids = set()
+            for pool_list in CURATED_LEAGUE_PLAYERS.values():
+                for cp in pool_list:
+                    if cp["id"] in seen_ids:
+                        continue
+                    if needle in _fold(cp.get("name", "")) or _fold(api_search_term) in _fold(cp.get("name", "")):
+                        seen_ids.add(cp["id"])
+                        name_tokens = (cp.get("name") or "").split()
+                        fallback_matches.append({
+                            "id": cp["id"],
+                            "name": cp.get("name"),
+                            "firstname": name_tokens[0] if name_tokens else "",
+                            "lastname": " ".join(name_tokens[1:]) if len(name_tokens) > 1 else "",
+                            "nationality": cp.get("nationality"),
+                            "age": cp.get("age"),
+                            "position": cp.get("position"),
+                            "pos_code": cp.get("pos_code"),
+                            "role": cp.get("role"),
+                            "proj_pts": cp.get("proj_pts"),
+                            "photo": f"https://media.api-sports.io/football/players/{cp['id']}.png",
+                            "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+                            "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+                        })
+            if fallback_matches:
+                results = fallback_matches
+            else:
+                raise
+
+    enriched_results = [_attach_placeholder_contract(p) for p in results if isinstance(p, dict)]
 
     if len(parts) > 1:
         first_name = parts[0].lower()
         narrowed = [
-            p for p in results
+            p for p in enriched_results
             if first_name in (p.get("firstname") or "").lower()
             or first_name in (p.get("name") or "").lower()
         ]
         if narrowed:
             return narrowed
 
-    return results
+    return enriched_results
 
 
 def playerRequestByID(id: str):
@@ -144,7 +196,7 @@ def playerRequestByID(id: str):
     # Check direct ID cache entry first
     cached_player = get_cached(cache_key)
     if cached_player is not None:
-        return cached_player
+        return _attach_placeholder_contract(cached_player) if cached_player else {}
 
     # Check existing player_profiles search cache to avoid unnecessary API calls
     cache = cache_load()
@@ -152,8 +204,9 @@ def playerRequestByID(id: str):
         if key.startswith("player_profiles:") and isinstance(value, list):
             for player in value:
                 if isinstance(player, dict) and player.get("id") == target_id:
-                    set_cached(cache_key, player)
-                    return player
+                    enriched = _attach_placeholder_contract(player)
+                    set_cached(cache_key, enriched)
+                    return enriched
 
     # Query API-Football /players/profiles by player ID
     response = requests.get(
@@ -169,7 +222,7 @@ def playerRequestByID(id: str):
         return {}
 
     p = entries[0].get("player", {})
-    player_info = {
+    player_info = _attach_placeholder_contract({
         "id": p.get("id"),
         "name": p.get("name"),
         "firstname": p.get("firstname"),
@@ -178,7 +231,7 @@ def playerRequestByID(id: str):
         "age": p.get("age"),
         "position": p.get("position"),
         "photo": p.get("photo"),
-    }
+    })
     set_cached(cache_key, player_info)
     return player_info
 
@@ -232,6 +285,8 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
             "league_country": lcountry,
             "league_label": league_label,
             "proj_pts": round(float(p.get("proj_pts") or 190.0), 1),
+            "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+            "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
         })
 
     # Minimum counts per position in this league so even a 1-league draft with up to 16 teams never runs out
@@ -289,6 +344,8 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
                 "league_country": lcountry,
                 "league_label": league_label,
                 "proj_pts": max(140.0, pts),
+                "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+                "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
             })
             current_pos_count += 1
 

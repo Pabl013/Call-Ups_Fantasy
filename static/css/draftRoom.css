@@ -83,25 +83,71 @@ body {
 }
 
 .nav-logo {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: #ffffff;
+    white-space: nowrap;
 }
 
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+}
+
+@media (min-width: 768px) {
+    .nav-links { gap: 2.25rem; }
+}
+
+.nav-link {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: rgba(245, 245, 247, 0.72);
+    letter-spacing: 0.01em;
+    padding: 6px 12px;
+    border-radius: 9999px;
+    transition: all 0.25s ease;
+}
+
+.nav-link:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.nav-link.active {
+    color: #ffffff;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-user-handle {
+    display: none;
+    font-size: 0.82rem;
+    color: var(--apple-muted);
+    font-weight: 500;
+}
+
+@media (min-width: 640px) {
+    .nav-user-handle { display: inline-block; }
+}
+
+.nav-logout-pill,
 .nav-link-pill {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 500;
     color: rgba(245, 245, 247, 0.9);
     padding: 6px 14px;
     background: rgba(255, 255, 255, 0.08);
     border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     transition: all 0.25s ease;
+    white-space: nowrap;
 }
 
+.nav-logout-pill:hover,
 .nav-link-pill:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
 }
 
@@ -638,3 +684,447 @@ table {
     border-color: #30d158;
     color: #1d1d1f;
 }
+
+.btn-draft-action.is-disabled,
+.btn-draft-action:disabled,
+.btn-queue-pick.is-disabled,
+.btn-queue-pick:disabled,
+.btn-ultra:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Chosen Leagues Banner in Hero */
+.chosen-leagues-banner {
+    margin-top: 1.5rem;
+    padding: 1rem 1.35rem;
+    border-radius: 22px;
+    background: rgba(29, 29, 31, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    max-width: 100%;
+}
+
+.chosen-leagues-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #d1d1d6;
+}
+
+.chosen-leagues-pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+}
+
+.chosen-league-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: rgba(48, 209, 88, 0.14);
+    border: 1px solid rgba(48, 209, 88, 0.4);
+    color: #e8ffed;
+    cursor: pointer;
+    transition: all 0.2s var(--ease-apple);
+}
+
+.chosen-league-pill:hover {
+    background: rgba(48, 209, 88, 0.25);
+    transform: translateY(-1px);
+}
+
+.chosen-league-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #30d158;
+    box-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+}
+
+/* League Switcher in Hero */
+.draft-league-switcher {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.switcher-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #d1d1d6;
+    margin-right: 0.25rem;
+}
+
+.league-switch-pill {
+    padding: 5px 12px;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    background: rgba(29, 29, 31, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #e5e5ea;
+    transition: all 0.2s ease;
+}
+
+.league-switch-pill.active,
+.league-switch-pill:hover {
+    background: rgba(41, 151, 255, 0.24);
+    border-color: rgba(41, 151, 255, 0.6);
+    color: #ffffff;
+}
+
+/* Alert Banner */
+.draft-alert-banner {
+    margin-bottom: 1.35rem;
+    padding: 0.95rem 1.35rem;
+    border-radius: 18px;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.draft-alert-info {
+    background: rgba(48, 209, 88, 0.16);
+    border: 1px solid rgba(48, 209, 88, 0.45);
+    color: #e8ffed;
+}
+
+.draft-alert-error {
+    background: rgba(255, 69, 58, 0.18);
+    border: 1px solid rgba(255, 69, 58, 0.5);
+    color: #ffd7d5;
+}
+
+/* Quick Actions & Reset Button */
+.quick-actions-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.btn-reset-draft {
+    padding: 9px 14px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #d1d1d6;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-reset-draft:hover {
+    background: rgba(255, 69, 58, 0.2);
+    border-color: rgba(255, 69, 58, 0.45);
+    color: #ff6961;
+}
+
+/* Round Selector Pills */
+.round-selector-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.round-pill {
+    padding: 4px 9px;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #a1a1a6;
+    transition: all 0.2s ease;
+}
+
+.round-pill:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.round-pill.active {
+    background: var(--apple-blue);
+    border-color: var(--apple-blue);
+    color: #ffffff;
+}
+
+/* Pool Controls Bar (Chosen League Filters + Search) */
+.pool-controls-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1.1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.league-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.pool-search-box {
+    width: 100%;
+}
+
+.pool-search-input {
+    width: 100%;
+    padding: 10px 15px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.pool-search-input:focus {
+    border-color: var(--apple-blue);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.league-pool-tag {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e5e5ea;
+    white-space: nowrap;
+}
+
+/* Pin & Action Buttons in Available Pool */
+.action-btns-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.btn-pin-queue {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #d1d1d6;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.btn-pin-queue:hover,
+.btn-pin-queue.active {
+    background: rgba(48, 209, 88, 0.2);
+    border-color: rgba(48, 209, 88, 0.55);
+    color: #5ef27e;
+}
+
+/* Roster Team Selector */
+.roster-team-selector-wrap {
+    margin-bottom: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.roster-select-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--apple-muted);
+}
+
+.roster-team-select {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: #262629;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}
+
+.roster-team-select:focus {
+    border-color: var(--apple-blue);
+}
+
+.slot-dot-filled {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #30d158;
+    box-shadow: 0 0 8px rgba(48, 209, 88, 0.7);
+}
+
+/* Budget, Contract Placeholder & Pass Pick Controls */
+.budget-readout {
+    color: #5ef27e;
+    font-variant-numeric: tabular-nums;
+}
+
+.budget-readout.budget-depleted {
+    color: #ff6961;
+}
+
+.contract-cell {
+    font-weight: 700;
+    color: #5ef27e;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.contract-inline-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: rgba(48, 209, 88, 0.16);
+    border: 1px solid rgba(48, 209, 88, 0.4);
+    color: #5ef27e;
+    vertical-align: middle;
+}
+
+.roster-tags-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.btn-pass-pick {
+    padding: 9px 14px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 214, 10, 0.4);
+    background: rgba(255, 214, 10, 0.12);
+    color: #ffe047;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.btn-pass-pick:hover:not(:disabled) {
+    background: rgba(255, 214, 10, 0.24);
+    border-color: rgba(255, 214, 10, 0.65);
+    color: #ffffff;
+}
+
+.btn-pass-pick:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.btn-post-draft-players {
+    display: inline-flex;
+    align-items: center;
+    padding: 9px 15px;
+    border-radius: 9999px;
+    border: 1px solid rgba(48, 209, 88, 0.5);
+    background: rgba(48, 209, 88, 0.18);
+    color: #5ef27e;
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.btn-post-draft-players:hover {
+    background: #30d158;
+    border-color: #30d158;
+    color: #1d1d1f;
+}
+
+/* Floating Live Draft Toast (visible anywhere on page during picks) */
+.draft-live-toast {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 999;
+    max-width: 420px;
+    padding: 0.9rem 1.15rem;
+    border-radius: 16px;
+    background: rgba(24, 24, 28, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    color: #f5f5f7;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.draft-live-toast.toast-bot {
+    border-color: rgba(191, 90, 242, 0.55);
+}
+
+.draft-live-toast.toast-your-turn {
+    border-color: rgba(48, 209, 88, 0.55);
+}
+
+.draft-live-toast.toast-error {
+    border-color: rgba(255, 69, 58, 0.55);
+}
+
+.btn-skip-bots {
+    padding: 6px 12px;
+    border-radius: 9999px;
+    border: 1px solid rgba(191, 90, 242, 0.5);
+    background: rgba(191, 90, 242, 0.18);
+    color: #e6b3ff;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+
+.btn-skip-bots:hover {
+    background: rgba(191, 90, 242, 0.35);
+    color: #ffffff;
+}
+

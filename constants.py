@@ -145,6 +145,21 @@ ROSTER_SLOTS_TEMPLATE = [
     {"slot": "GK 1", "pos_code": "GK"},
 ]
 
+BENCH_SLOTS_TEMPLATE = [
+    {"slot": "BENCH 1", "pos_code": "BENCH"},
+    {"slot": "BENCH 2", "pos_code": "BENCH"},
+    {"slot": "BENCH 3", "pos_code": "BENCH"},
+    {"slot": "BENCH 4", "pos_code": "BENCH"},
+    {"slot": "BENCH 5", "pos_code": "BENCH"},
+]
+
+TAXI_SLOTS_TEMPLATE = [
+    {"slot": "TAXI 1", "pos_code": "TAXI"},
+    {"slot": "TAXI 2", "pos_code": "TAXI"},
+    {"slot": "TAXI 3", "pos_code": "TAXI"},
+]
+
+
 POSITION_CODE_MAP = {
     "attacker": ("Attacker", "ATT"),
     "forward": ("Attacker", "ATT"),
@@ -153,6 +168,13 @@ POSITION_CODE_MAP = {
     "defender": ("Defender", "DEF"),
     "goalkeeper": ("Goalkeeper", "GK"),
 }
+
+DEFAULT_TEAM_BUDGET_MILLIONS = 100
+MIN_TEAM_BUDGET_MILLIONS = 10
+MAX_TEAM_BUDGET_MILLIONS = 1000
+DEFAULT_TEAM_BUDGET = DEFAULT_TEAM_BUDGET_MILLIONS * 1_000_000
+PLACEHOLDER_PLAYER_CONTRACT_VALUE = 10_000_000
+PLACEHOLDER_PLAYER_CONTRACT_LABEL = "$10.0M"
 
 # Curated fallback player pools per league ID so every chosen league has authentic players across ATT, MID, DEF, GK
 CURATED_LEAGUE_PLAYERS: dict[str, list[dict]] = {

@@ -1462,3 +1462,391 @@ a {
     gap: 0.65rem;
     align-items: center;
 }
+
+/* Post-Draft Recruitment & Budget Styles (Players Tab) */
+.auth-alert-success {
+    background: rgba(48, 209, 88, 0.16);
+    border: 1px solid rgba(48, 209, 88, 0.45);
+    color: #e8ffed;
+}
+
+.btn-recruit-spotlight {
+    width: 100%;
+    padding: 13px 22px;
+    border-radius: 9999px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.25s var(--ease-apple);
+    white-space: nowrap;
+    border: 1px solid rgba(48, 209, 88, 0.55);
+    background: linear-gradient(180deg, #34c759 0%, #28a745 100%);
+    color: #ffffff;
+    box-shadow: 0 10px 24px -8px rgba(48, 209, 88, 0.45);
+}
+
+.btn-recruit-spotlight.is-ready:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px -8px rgba(48, 209, 88, 0.65);
+}
+
+.btn-recruit-spotlight.is-signed-user {
+    background: rgba(48, 209, 88, 0.18);
+    border-color: rgba(48, 209, 88, 0.55);
+    color: #5ef27e;
+    box-shadow: none;
+    cursor: default;
+}
+
+.btn-recruit-spotlight.is-locked,
+.btn-recruit-spotlight:disabled:not(.is-signed-user) {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--apple-muted);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.btn-recruit-card {
+    width: 100%;
+    padding: 9px 14px;
+    border-radius: 9999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s var(--ease-apple);
+    position: relative;
+    z-index: 2;
+    border: 1px solid rgba(48, 209, 88, 0.45);
+    background: rgba(48, 209, 88, 0.16);
+    color: #5ef27e;
+}
+
+.btn-recruit-card.is-ready:hover:not(:disabled) {
+    background: #30d158;
+    border-color: #30d158;
+    color: #1d1d1f;
+}
+
+.btn-recruit-card.is-signed-user {
+    background: rgba(48, 209, 88, 0.22);
+    border-color: rgba(48, 209, 88, 0.55);
+    color: #5ef27e;
+    cursor: default;
+}
+
+.btn-recruit-card.is-locked,
+.btn-recruit-card:disabled:not(.is-signed-user) {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--apple-muted);
+    cursor: not-allowed;
+}
+
+.shortlist-chip-recruit {
+    padding: 3px 9px;
+    border-radius: 9999px;
+    border: 1px solid rgba(48, 209, 88, 0.5);
+    background: rgba(48, 209, 88, 0.2);
+    color: #5ef27e;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.shortlist-chip-recruit:hover {
+    background: #30d158;
+    color: #1d1d1f;
+}
+
+/* Team Page — Squad Board (big card holding the four position cards) */
+.bento-card.squad-board-card {
+    padding: 1.75rem;
+    margin-bottom: 2.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (min-width: 768px) {
+    .bento-card.squad-board-card { padding: 2.25rem; }
+}
+
+.squad-board-card h3.results-heading {
+    font-size: 1.4rem;
+    margin-bottom: 0;
+}
+
+.squad-board-empty {
+    display: flex;
+    flex-direction: column;
+    padding: 2.5rem 1.5rem;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+/* Position cards: stacked full-width inside the board */
+.position-groups-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.bento-card.position-group-card {
+    padding: 1.5rem;
+    gap: 1.1rem;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.position-group-glow {
+    position: absolute;
+    top: -90px;
+    right: -60px;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    filter: blur(55px);
+    opacity: 0.16;
+    pointer-events: none;
+    background: var(--apple-blue);
+}
+
+.position-group-card.pos-attacker .position-group-glow { background: #ff453a; }
+.position-group-card.pos-midfielder .position-group-glow { background: #30d158; }
+.position-group-card.pos-defender .position-group-glow { background: #2997ff; }
+.position-group-card.pos-goalkeeper .position-group-glow { background: #ffd60a; }
+
+.position-group-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    position: relative;
+    z-index: 2;
+}
+
+.bento-card h3.position-group-title {
+    font-size: 1.35rem;
+    margin: 0.55rem 0 0.1rem;
+}
+
+.bento-card p.position-group-sub {
+    font-size: 0.85rem;
+}
+
+.position-group-count {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+}
+
+.position-group-count-val {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    line-height: 1.1;
+}
+
+.position-group-count-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--apple-muted);
+}
+
+.position-group-count.is-full .position-group-count-val,
+.position-group-count.is-full .position-group-count-label {
+    color: #5ef27e;
+}
+
+/* Players laid out side by side within a position card */
+.squad-player-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+    position: relative;
+    z-index: 2;
+}
+
+@media (min-width: 520px) {
+    .squad-player-list { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 900px) {
+    .squad-player-list { grid-template-columns: repeat(4, 1fr); }
+}
+
+.squad-player-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+    padding: 1rem;
+    border-radius: 18px;
+    background: var(--apple-surface);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: transform 0.3s var(--ease-apple), background 0.3s var(--ease-apple), border-color 0.3s var(--ease-apple);
+}
+
+.squad-player-tile:not(.squad-open-slot):hover {
+    transform: translateY(-3px);
+    background: var(--apple-surface-hover);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.squad-tile-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.player-avatar-wrap.squad-avatar {
+    width: 52px;
+    height: 52px;
+}
+
+.player-avatar-wrap.squad-avatar .player-avatar-initials {
+    font-size: 0.95rem;
+}
+
+.squad-tile-tags {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.3rem;
+}
+
+.squad-slot-chip {
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e5e5ea;
+}
+
+.squad-acquired-tag {
+    font-size: 0.64rem;
+    font-weight: 600;
+    color: var(--apple-muted);
+    white-space: nowrap;
+}
+
+.squad-player-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.squad-player-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.squad-player-meta {
+    font-size: 0.75rem;
+    color: var(--apple-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.squad-tile-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.squad-tile-stat {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.squad-stat-contract {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #5ef27e;
+}
+
+.squad-stat-pts {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #5eb0ff;
+}
+
+/* Open slot placeholder tile */
+.squad-player-tile.squad-open-slot {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.5rem;
+    min-height: 180px;
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.squad-open-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 255, 255, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    font-weight: 500;
+    color: var(--apple-muted);
+}
+
+.squad-open-text {
+    font-size: 0.82rem;
+    font-weight: 500;
+    font-style: italic;
+    color: var(--apple-muted);
+}
+
+/* Bench & Taxi Squad themes + 5-across row for Bench */
+.position-group-card.pos-bench .position-group-glow { background: #bf5af2; }
+.position-group-card.pos-taxi .position-group-glow { background: #ff9f0a; }
+
+.pos-badge.pos-bench { background: rgba(191, 90, 242, 0.16); color: #da8fff; }
+.pos-badge.pos-taxi { background: rgba(255, 159, 10, 0.16); color: #ffb340; }
+
+.player-avatar-wrap.pos-bench { background: linear-gradient(135deg, #bf5af2, transparent); }
+.player-avatar-wrap.pos-taxi { background: linear-gradient(135deg, #ff9f0a, transparent); }
+
+.slot-code-pill.pos-code-bench { background: rgba(191, 90, 242, 0.16); color: #da8fff; }
+.slot-code-pill.pos-code-taxi { background: rgba(255, 159, 10, 0.16); color: #ffb340; }
+
+@media (min-width: 960px) {
+    .squad-player-list.squad-list-5 {
+        grid-template-columns: repeat(5, 1fr);
+    }
+}
+
+.squad-postdraft-note {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--apple-muted);
+}

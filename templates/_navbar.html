@@ -28,13 +28,6 @@
                     </a>
                 </div>
             {% else %}
-                <div class="nav-links">
-                    <a href="#" class="nav-link">Live</a>
-                    <a href="#" class="nav-link">Originals</a>
-                    <a href="#" class="nav-link">Schedule</a>
-                    <a href="#" class="nav-link">Support</a>
-                </div>
-
                 <div class="flex items-center gap-4">
                     <a href="{{ url_for('security.login') }}" class="nav-link">Log in</a>
                     <a href="{{ url_for('security.register') }}" class="nav-logout-pill">Sign up</a>

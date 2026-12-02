@@ -46,6 +46,7 @@ class League(db.Model):
     code = db.Column(db.String(20), nullable=True)
     name = db.Column(db.String(100), nullable=False)
     number_of_bots = db.Column(db.Integer, default=0, nullable=False)
+    team_budget = db.Column(db.Integer, default=100_000_000, nullable=False)
     user_team_name = db.Column(db.String(100), nullable=True)
     bot_team_names = db.Column(db.JSON, nullable=True)
     teams = db.Column(db.JSON, nullable=True)
@@ -71,6 +72,7 @@ def ensure_league_schema() -> None:
         existing_cols = {row[1] for row in columns_info}
         migrations = [
             ("code", "VARCHAR(20)"),
+            ("team_budget", "INTEGER DEFAULT 100000000"),
             ("user_team_name", "VARCHAR(100)"),
             ("bot_team_names", "JSON"),
             ("teams", "JSON"),
@@ -85,3 +87,4 @@ def ensure_league_schema() -> None:
             db.session.commit()
     except Exception:
         db.session.rollback()
+

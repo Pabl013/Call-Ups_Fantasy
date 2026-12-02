@@ -20,6 +20,10 @@
     let selectedRoundView = (draftState.status && draftState.status.current_round) || 1;
     let selectedRosterTeamId = 'user';
     let isSubmittingPick = false;
+    let isBotSimulating = false;
+    let botSimTimer = null;
+    let skipBotSimFn = null;
+    let toastHideTimer = null;
 
     // Watchlist queue (seeded from top available players across chosen leagues)
     const watchlistIds = [];
@@ -64,43 +68,6 @@
         }
     }
 
-    // Countdown timer (90s per pick)
-    let remainingSeconds = 90;
-    let timerInterval = null;
-
-    function formatClock(sec) {
-        const m = Math.floor(sec / 60);
-        const s = sec % 60;
-        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function resetTimer() {
-        remainingSeconds = 90;
-        const clockEl = document.getElementById('draftClockReadout');
-        if (clockEl) {
-            clockEl.textContent = draftState.status.is_complete ? 'DONE' : formatClock(remainingSeconds);
-        }
-    }
-
-    function startTimer() {
-        if (timerInterval) clearInterval(timerInterval);
-        resetTimer();
-        timerInterval = setInterval(() => {
-            if (!draftState || !draftState.status || draftState.status.is_complete) {
-                const clockEl = document.getElementById('draftClockReadout');
-                if (clockEl) clockEl.textContent = 'DONE';
-                return;
-            }
-            if (remainingSeconds > 0) {
-                remainingSeconds -= 1;
-                const clockEl = document.getElementById('draftClockReadout');
-                if (clockEl) clockEl.textContent = formatClock(remainingSeconds);
-            } else if (!isSubmittingPick) {
-                submitDraftPick({ auto: true });
-            }
-        }, 1000);
-    }
-
     function escapeHtml(value) {
         if (value === null || value === undefined) return '';
         return String(value)
@@ -109,6 +76,11 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    function formatMillions(amount) {
+        const val = Number(amount || 0);
+        return `$${(val / 1000000).toFixed(1)}M`;
     }
 
     function getPosBadgeClass(posCode) {
@@ -134,6 +106,152 @@
         banner.style.display = 'block';
     }
 
+    function showToast(htmlContent, variant = 'your-turn', { showSkip = false, autoHideMs = 0 } = {}) {
+        const toast = document.getElementById('draftLiveToast');
+        if (!toast) return;
+        if (toastHideTimer) {
+            clearTimeout(toastHideTimer);
+            toastHideTimer = null;
+        }
+        toast.className = `draft-live-toast toast-${variant}`;
+        toast.innerHTML = `
+            <div>${htmlContent}</div>
+            ${showSkip ? '<button type="button" id="toastSkipBotsBtn" class="btn-skip-bots">Skip Bots &rarr;</button>' : ''}
+        `;
+        toast.style.display = 'flex';
+        if (showSkip) {
+            const skipBtn = document.getElementById('toastSkipBotsBtn');
+            if (skipBtn) {
+                skipBtn.addEventListener('click', () => {
+                    if (typeof skipBotSimFn === 'function') skipBotSimFn();
+                });
+            }
+        }
+        if (autoHideMs > 0) {
+            toastHideTimer = setTimeout(() => {
+                toast.style.display = 'none';
+            }, autoHideMs);
+        }
+    }
+
+    function clearBotSimTimer() {
+        if (botSimTimer) {
+            clearInterval(botSimTimer);
+            botSimTimer = null;
+        }
+        skipBotSimFn = null;
+        isBotSimulating = false;
+    }
+
+    function buildSteppedDraftView(finalDraft, prevAvailPlayers, simPickIndex) {
+        const baseTeams = (finalDraft.league && finalDraft.league.teams) || [];
+        const totalTeams = baseTeams.length || 1;
+        const totalRounds = (finalDraft.status && finalDraft.status.total_rounds) || 11;
+        const totalPicks = (finalDraft.status && finalDraft.status.total_picks) || (totalTeams * totalRounds);
+        const visiblePicks = ((finalDraft.all_picks) || []).filter(pk => Number(pk.overall_pick) <= simPickIndex);
+        const visiblePickLabels = new Set(visiblePicks.map(pk => String(pk.pick_label)));
+        const takenPlayerIds = new Set(
+            visiblePicks
+                .map(pk => pk.player && pk.player.id !== undefined && pk.player.id !== null ? Number(pk.player.id) : null)
+                .filter(v => v !== null)
+        );
+
+        // Build stepped rosters and per-team remaining budgets at simPickIndex
+        const steppedRosters = {};
+        const spentByTeam = {};
+        Object.keys(finalDraft.rosters || {}).forEach(tid => {
+            let spent = 0;
+            steppedRosters[tid] = (finalDraft.rosters[tid] || []).map(slot => {
+                if (slot.player && slot.pick_label && !visiblePickLabels.has(String(slot.pick_label))) {
+                    return Object.assign({}, slot, {
+                        player: null,
+                        round: null,
+                        pick_label: null,
+                        acquired_via: null,
+                    });
+                }
+                if (slot.player) {
+                    spent += Number(slot.player.contract_value || 10000000);
+                }
+                return slot;
+            });
+            spentByTeam[tid] = spent;
+        });
+
+        const steppedTeams = baseTeams.map(tm => {
+            const maxB = Number(tm.max_budget || finalDraft.league.team_budget || 100000000);
+            const spentB = spentByTeam[String(tm.id)] || 0;
+            const remB = Math.max(0, maxB - spentB);
+            return Object.assign({}, tm, {
+                spent_budget: spentB,
+                remaining_budget: remB,
+                spent_budget_label: formatMillions(spentB),
+                remaining_budget_label: formatMillions(remB),
+            });
+        });
+
+        const simRound = Math.min(totalRounds, Math.floor(simPickIndex / totalTeams) + 1);
+        const simPickInRound = (simPickIndex % totalTeams) + 1;
+        const onClockTeam = (simRound % 2 === 1)
+            ? steppedTeams[simPickInRound - 1]
+            : steppedTeams[totalTeams - simPickInRound];
+
+        let upNextTeam = null;
+        let nextPickLabel = 'Done';
+        if (simPickIndex + 1 < totalPicks) {
+            const nRound = Math.floor((simPickIndex + 1) / totalTeams) + 1;
+            const nPick = ((simPickIndex + 1) % totalTeams) + 1;
+            upNextTeam = (nRound % 2 === 1)
+                ? steppedTeams[nPick - 1]
+                : steppedTeams[totalTeams - nPick];
+            nextPickLabel = `${nRound}.${String(nPick).padStart(2, '0')}`;
+        }
+
+        const userTeam = steppedTeams.find(t => t.is_user) || steppedTeams[0];
+        const userMaxB = Number((userTeam && userTeam.max_budget) || 100000000);
+        const userSpentB = spentByTeam.user || 0;
+        const userRemB = Math.max(0, userMaxB - userSpentB);
+        const openUserPos = Array.from(new Set(
+            (steppedRosters.user || []).filter(s => !s.player).map(s => s.pos_code)
+        ));
+
+        const poolSource = (Array.isArray(prevAvailPlayers) && prevAvailPlayers.length > 0)
+            ? prevAvailPlayers
+            : (finalDraft.available_players || []);
+        const steppedAvail = poolSource.filter(p => !takenPlayerIds.has(Number(p.id)));
+
+        return {
+            league: Object.assign({}, finalDraft.league, {
+                teams: steppedTeams,
+            }),
+            status: Object.assign({}, finalDraft.status, {
+                is_complete: simPickIndex >= totalPicks,
+                current_pick_index: simPickIndex,
+                overall_pick: Math.min(simPickIndex + 1, totalPicks),
+                total_picks: totalPicks,
+                current_round: simRound,
+                pick_in_round: simPickInRound,
+                pick_label: `${simRound}.${String(simPickInRound).padStart(2, '0')}`,
+                on_the_clock: onClockTeam,
+                up_next: upNextTeam,
+                next_pick_label: nextPickLabel,
+                open_user_positions: openUserPos,
+                user_budget: {
+                    max_budget: userMaxB,
+                    spent_budget: userSpentB,
+                    remaining_budget: userRemB,
+                    max_budget_label: formatMillions(userMaxB),
+                    spent_budget_label: formatMillions(userSpentB),
+                    remaining_budget_label: formatMillions(userRemB),
+                    can_afford_pick: userRemB >= Number(finalDraft.league.placeholder_contract_value || 10000000),
+                },
+            }),
+            all_picks: visiblePicks,
+            rosters: steppedRosters,
+            available_players: steppedAvail,
+        };
+    }
+
     function getBoardRowsForRound(roundNum) {
         const teams = (draftState.league && draftState.league.teams) || [];
         const totalTeams = teams.length;
@@ -156,8 +274,13 @@
             let rowStatus = 'queued';
             let statusText = 'Queued';
             if (completedPick) {
-                rowStatus = 'completed';
-                statusText = 'Locked In';
+                if (completedPick.passed) {
+                    rowStatus = 'passed';
+                    statusText = completedPick.pass_reason || 'Passed';
+                } else {
+                    rowStatus = 'completed';
+                    statusText = 'Locked In';
+                }
             } else if (pIdx === currIdx && !isComplete) {
                 rowStatus = 'active';
                 statusText = 'On The Clock';
@@ -191,14 +314,23 @@
         const avatarEl = document.getElementById('statusOnClockAvatar');
         const nameEl = document.getElementById('statusOnClockName');
         const managerEl = document.getElementById('statusOnClockManager');
+        const budgetRemEl = document.getElementById('statusUserBudgetRemaining');
+        const budgetSubEl = document.getElementById('statusUserBudgetSub');
         const upNextNameEl = document.getElementById('statusUpNextName');
         const upNextSubEl = document.getElementById('statusUpNextSub');
         const autoBtn = document.getElementById('autoDraftBestBtn');
+        const passPickBtn = document.getElementById('passPickBtn');
+        const postDraftLink = document.getElementById('postDraftRecruitLink');
+        const userBudget = st.user_budget || {};
+        const canAffordPick = userBudget.can_afford_pick !== false;
+        const isUserTurnNow = Boolean(!st.is_complete && !isBotSimulating && st.on_the_clock && st.on_the_clock.is_user);
 
         if (badgeCell) {
             if (st.is_complete) {
                 badgeCell.innerHTML = '<span class="card-tag tag-blue">Draft Complete</span>';
-            } else if (st.on_the_clock && st.on_the_clock.is_user) {
+            } else if (isSubmittingPick) {
+                badgeCell.innerHTML = '<span class="card-tag tag-purple">Submitting Pick...</span>';
+            } else if (isUserTurnNow) {
                 badgeCell.innerHTML = '<span class="card-tag tag-green">Your Turn</span>';
             } else {
                 badgeCell.innerHTML = '<span class="card-tag tag-purple">Bot Picking</span>';
@@ -214,13 +346,26 @@
         }
         if (st.on_the_clock) {
             if (avatarEl) {
-                avatarEl.textContent = st.on_the_clock.avatar || 'YOU';
-                avatarEl.className = `manager-avatar ${st.on_the_clock.is_user ? 'you-avatar' : ''}`;
+                if (st.on_the_clock.is_user) {
+                    avatarEl.textContent = 'YOU';
+                    avatarEl.className = 'manager-avatar you-avatar';
+                    avatarEl.style.display = 'inline-flex';
+                } else {
+                    avatarEl.textContent = '';
+                    avatarEl.style.display = 'none';
+                }
             }
             if (nameEl) nameEl.textContent = st.on_the_clock.name;
             if (managerEl) {
                 managerEl.textContent = `${st.on_the_clock.manager}${st.on_the_clock.is_user ? ' (You)' : ''}`;
             }
+        }
+        if (budgetRemEl && userBudget.remaining_budget_label) {
+            budgetRemEl.textContent = userBudget.remaining_budget_label;
+            budgetRemEl.classList.toggle('budget-depleted', !canAffordPick);
+        }
+        if (budgetSubEl && userBudget.max_budget_label) {
+            budgetSubEl.textContent = `of ${userBudget.max_budget_label} Max`;
         }
         if (st.up_next && !st.is_complete) {
             if (upNextNameEl) upNextNameEl.textContent = `${st.up_next.manager} — ${st.up_next.name}`;
@@ -230,7 +375,13 @@
             if (upNextSubEl) upNextSubEl.textContent = 'End of Draft';
         }
         if (autoBtn) {
-            autoBtn.disabled = Boolean(st.is_complete || isSubmittingPick);
+            autoBtn.disabled = Boolean(!isUserTurnNow || isSubmittingPick || !canAffordPick);
+        }
+        if (passPickBtn) {
+            passPickBtn.disabled = Boolean(!isUserTurnNow || isSubmittingPick);
+        }
+        if (postDraftLink) {
+            postDraftLink.style.display = st.is_complete ? 'inline-flex' : 'none';
         }
     }
 
@@ -250,20 +401,28 @@
         const rows = getBoardRowsForRound(selectedRoundView);
 
         tbody.innerHTML = rows.map(row => {
-            const rowClass = row.row_status === 'completed'
+            const rowClass = (row.row_status === 'completed' || row.row_status === 'passed')
                 ? 'row-completed'
                 : (row.row_status === 'active' ? 'row-active-clock' : '');
-            const avatarClass = row.team && row.team.is_user ? 'manager-avatar you-avatar' : 'manager-avatar';
+            const avatarMarkup = (row.team && row.team.is_user)
+                ? '<span class="manager-avatar you-avatar">YOU</span>'
+                : '';
+            const teamRemBudget = (row.team && row.team.remaining_budget_label) ? ` • ${row.team.remaining_budget_label} left` : '';
 
             let playerCells = '';
             if (row.pick && row.pick.player) {
                 const pl = row.pick.player;
                 playerCells = `
                     <td class="player-picked-cell">
-                        <div>${escapeHtml(pl.name)}</div>
+                        <div>${escapeHtml(pl.name)} <span class="contract-inline-badge">${escapeHtml(pl.contract_label || '$10.0M')}</span></div>
                         <div class="table-sub-text">${escapeHtml(pl.role || pl.position)}</div>
                     </td>
                     <td><span class="status-pill status-locked">Locked In</span></td>
+                `;
+            } else if (row.row_status === 'passed') {
+                playerCells = `
+                    <td class="table-sub-text" style="font-style: italic;">Pick Passed (${escapeHtml(row.status_text)})</td>
+                    <td><span class="status-pill status-queued">${escapeHtml(row.status_text)}</span></td>
                 `;
             } else if (row.row_status === 'active') {
                 playerCells = `
@@ -282,10 +441,10 @@
                     <td class="pick-num-cell">${escapeHtml(row.pick_label)}</td>
                     <td>
                         <div class="manager-cell">
-                            <span class="${avatarClass}">${escapeHtml(row.team.avatar)}</span>
+                            ${avatarMarkup}
                             <div>
                                 <div class="table-main-text">${escapeHtml(row.team.name)}</div>
-                                <div class="table-sub-text">${escapeHtml(row.team.manager)}</div>
+                                <div class="table-sub-text">${escapeHtml(row.team.manager)}${escapeHtml(teamRemBudget)}</div>
                             </div>
                         </div>
                     </td>
@@ -303,6 +462,8 @@
         const avail = draftState.available_players || [];
         const openUserPositions = new Set((draftState.status && draftState.status.open_user_positions) || []);
         const isDraftComplete = Boolean(draftState.status && draftState.status.is_complete);
+        const userBudget = (draftState.status && draftState.status.user_budget) || {};
+        const canAffordPick = userBudget.can_afford_pick !== false;
 
         // Remove any already-drafted players from watchlist
         const availIds = new Set(avail.map(p => Number(p.id)));
@@ -335,7 +496,7 @@
         if (filtered.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="8" class="text-center" style="padding: 2rem; color: var(--apple-muted);">
+                    <td colspan="9" class="text-center" style="padding: 2rem; color: var(--apple-muted);">
                         No available players match the active filters. Try selecting "All Chosen Leagues" or another position filter.
                     </td>
                 </tr>
@@ -343,11 +504,30 @@
             return;
         }
 
+        const isUserTurnNow = Boolean(
+            !isDraftComplete
+            && !isBotSimulating
+            && draftState.status
+            && draftState.status.on_the_clock
+            && draftState.status.on_the_clock.is_user
+        );
+
         tbody.innerHTML = filtered.map(p => {
             const posFull = !openUserPositions.has(p.pos_code);
             const isPinned = watchlistIds.includes(Number(p.id));
-            const disableDraft = isDraftComplete || isSubmittingPick || posFull;
-            const draftLabel = isDraftComplete ? 'Done' : (posFull ? `${p.pos_code} Full` : 'Draft');
+            const disableDraft = !isUserTurnNow || isSubmittingPick || posFull || !canAffordPick;
+            let draftLabel = 'Draft';
+            if (isDraftComplete) {
+                draftLabel = 'Done';
+            } else if (isSubmittingPick) {
+                draftLabel = 'Drafting...';
+            } else if (!isUserTurnNow) {
+                draftLabel = 'Bot Picking...';
+            } else if (!canAffordPick) {
+                draftLabel = 'No Budget';
+            } else if (posFull) {
+                draftLabel = `${p.pos_code} Full`;
+            }
 
             return `
                 <tr>
@@ -361,6 +541,7 @@
                     <td>${escapeHtml(p.nationality)}</td>
                     <td><span class="league-pool-tag">${escapeHtml(p.league_label)}</span></td>
                     <td class="pts-cell">${Number(p.proj_pts || 0).toFixed(1)}</td>
+                    <td class="contract-cell">${escapeHtml(p.contract_label || '$10.0M')}</td>
                     <td>
                         <div class="action-btns-cell">
                             <button
@@ -411,11 +592,25 @@
     function renderRosterTable() {
         const tbody = document.getElementById('rosterSlotsTableBody');
         const ownerTag = document.getElementById('rosterOwnerTag');
+        const budgetTag = document.getElementById('rosterBudgetTag');
         const headingTitle = document.getElementById('rosterHeadingTitle');
         const filledSubtitle = document.getElementById('rosterFilledSubtitle');
+        const rosterSelectEl = document.getElementById('rosterTeamSelect');
         if (!tbody) return;
 
         const teams = (draftState.league && draftState.league.teams) || [];
+        if (rosterSelectEl && teams.length > 0) {
+            Array.from(rosterSelectEl.options).forEach(opt => {
+                const tmObj = teams.find(t => String(t.id) === String(opt.value));
+                if (tmObj) {
+                    const budgetSuffix = `(${tmObj.remaining_budget_label || '$100.0M'} / ${tmObj.max_budget_label || '$100.0M'})`;
+                    opt.textContent = tmObj.is_user
+                        ? `YOU — ${tmObj.name} ${budgetSuffix}`
+                        : `${tmObj.name} ${budgetSuffix}`;
+                }
+            });
+        }
+
         const activeTeam = teams.find(t => String(t.id) === String(selectedRosterTeamId)) || teams[0];
         const slots = (draftState.rosters && draftState.rosters[selectedRosterTeamId]) || [];
         const filledCount = slots.filter(s => s.player !== null).length;
@@ -424,6 +619,11 @@
             if (ownerTag) {
                 ownerTag.textContent = activeTeam.is_user ? 'Your Squad' : `${activeTeam.manager} Squad`;
                 ownerTag.className = `card-tag ${activeTeam.is_user ? 'tag-blue' : 'tag-purple'}`;
+                ownerTag.style.marginBottom = '0';
+            }
+            if (budgetTag) {
+                budgetTag.textContent = `${activeTeam.remaining_budget_label || '$100.0M'} / ${activeTeam.max_budget_label || '$100.0M'}`;
+                budgetTag.style.marginBottom = '0';
             }
             if (headingTitle) {
                 headingTitle.textContent = activeTeam.name;
@@ -443,7 +643,7 @@
                         <td><span class="pos-badge ${badgeCls}">${escapeHtml(slotEntry.slot)}</span></td>
                         <td>
                             <div class="table-main-text">${escapeHtml(pl.name)}</div>
-                            <div class="table-sub-text">${escapeHtml(pl.league_label)}</div>
+                            <div class="table-sub-text">${escapeHtml(pl.league_label)} • ${escapeHtml(pl.contract_label || '$10.0M')}</div>
                         </td>
                         <td class="pick-num-cell">${escapeHtml(slotEntry.pick_label || ('R' + slotEntry.round))}</td>
                         <td><span class="slot-dot-filled" title="Locked In"></span></td>
@@ -468,6 +668,15 @@
         const availMap = new Map(((draftState.available_players) || []).map(p => [Number(p.id), p]));
         const openUserPositions = new Set((draftState.status && draftState.status.open_user_positions) || []);
         const isDraftComplete = Boolean(draftState.status && draftState.status.is_complete);
+        const userBudget = (draftState.status && draftState.status.user_budget) || {};
+        const canAffordPick = userBudget.can_afford_pick !== false;
+        const isUserTurnNow = Boolean(
+            !isDraftComplete
+            && !isBotSimulating
+            && draftState.status
+            && draftState.status.on_the_clock
+            && draftState.status.on_the_clock.is_user
+        );
 
         const items = watchlistIds
             .map(id => availMap.get(Number(id)))
@@ -486,13 +695,23 @@
 
         tbody.innerHTML = items.map((p, idx) => {
             const posFull = !openUserPositions.has(p.pos_code);
-            const disabled = isDraftComplete || isSubmittingPick || posFull;
+            const disabled = !isUserTurnNow || isSubmittingPick || posFull || !canAffordPick;
+            let btnLabel = 'Call Up';
+            if (isDraftComplete) {
+                btnLabel = 'Done';
+            } else if (!isUserTurnNow || isSubmittingPick) {
+                btnLabel = 'Wait...';
+            } else if (!canAffordPick) {
+                btnLabel = 'No Cap';
+            } else if (posFull) {
+                btnLabel = 'Full';
+            }
             return `
                 <tr>
                     <td class="rank-cell">${idx + 1}</td>
                     <td>
                         <div class="table-main-text">${escapeHtml(p.name)}</div>
-                        <div class="table-sub-text">${escapeHtml(p.nationality)} • ${escapeHtml(p.league_name)}</div>
+                        <div class="table-sub-text">${escapeHtml(p.nationality)} • ${escapeHtml(p.league_name)} • ${escapeHtml(p.contract_label || '$10.0M')}</div>
                     </td>
                     <td><span class="pos-badge ${getPosBadgeClass(p.pos_code)}">${escapeHtml(p.pos_code)}</span></td>
                     <td>
@@ -502,7 +721,7 @@
                             data-queue-pick-id="${escapeHtml(p.id)}"
                             ${disabled ? 'disabled' : ''}
                         >
-                            ${posFull ? 'Full' : 'Call Up'}
+                            ${escapeHtml(btnLabel)}
                         </button>
                     </td>
                 </tr>
@@ -526,10 +745,16 @@
     }
 
     async function submitDraftPick(bodyPayload) {
-        if (isSubmittingPick) return;
+        if (isSubmittingPick || isBotSimulating) return;
+        const prevPickIndex = (draftState.status && typeof draftState.status.current_pick_index === 'number')
+            ? draftState.status.current_pick_index
+            : 0;
+        const prevAvailPlayers = (draftState.available_players || []).slice();
+
         isSubmittingPick = true;
         renderAll();
 
+        let startedSteppedBots = false;
         try {
             const response = await fetch('/api/draft/pick', {
                 method: 'POST',
@@ -541,37 +766,132 @@
             });
             const data = await response.json();
             if (!response.ok) {
-                showBanner(escapeHtml(data.error || 'Could not complete draft pick.'), 'error');
+                const errMsg = escapeHtml(data.error || 'Could not complete draft pick.');
+                showBanner(errMsg, 'error');
+                showToast(`<strong>Pick Unavailable:</strong> ${errMsg}`, 'error', { autoHideMs: 5000 });
                 if (data.draft) {
                     draftState = data.draft;
                 }
             } else if (data.draft) {
-                draftState = data.draft;
-                selectedRoundView = draftState.status.current_round;
-                resetTimer();
-
+                const finalDraft = data.draft;
+                const finalPickIndex = (finalDraft.status && typeof finalDraft.status.current_pick_index === 'number')
+                    ? finalDraft.status.current_pick_index
+                    : prevPickIndex;
                 const picked = data.picked_player;
                 const botPicks = data.bot_picks || [];
-                if (picked) {
-                    const botSummary = botPicks.length > 0
-                        ? ` ${botPicks.length} AI ${botPicks.length === 1 ? 'bot' : 'bots'} then drafted from ${Array.from(new Set(botPicks.map(bp => bp.player && bp.player.league_label).filter(Boolean))).join(', ')}.`
-                        : '';
-                    showBanner(
-                        `<strong>You drafted ${escapeHtml(picked.name)}</strong> (${escapeHtml(picked.pos_code)} • ${escapeHtml(picked.league_label)})!${escapeHtml(botSummary)}`,
-                        'info'
-                    );
+                const remLabel = (finalDraft.status.user_budget && finalDraft.status.user_budget.remaining_budget_label) || '';
+                const completeSuffix = finalDraft.status.is_complete
+                    ? ' <strong>Draft complete!</strong> You can now recruit players into any open Starting XI slots with remaining budget in the <a href="/players" style="text-decoration: underline; font-weight: 700;">Players tab</a>.'
+                    : '';
+
+                const finishToFinalState = () => {
+                    clearBotSimTimer();
+                    draftState = finalDraft;
+                    selectedRoundView = finalDraft.status.current_round;
+                    renderAll();
+
+                    if (picked) {
+                        const botSummary = botPicks.length > 0
+                            ? ` ${botPicks.length} AI ${botPicks.length === 1 ? 'bot' : 'bots'} then drafted from ${Array.from(new Set(botPicks.map(bp => bp.player && bp.player.league_label).filter(Boolean))).join(', ')}.`
+                            : '';
+                        showBanner(
+                            `<strong>You drafted ${escapeHtml(picked.name)}</strong> (${escapeHtml(picked.pos_code)} • ${escapeHtml(picked.contract_label || '$10.0M')} • ${escapeHtml(remLabel)} budget left)!${escapeHtml(botSummary)}${completeSuffix}`,
+                            'info'
+                        );
+                    } else if (data.passed_pick) {
+                        showBanner(
+                            `<strong>Pick passed.</strong> Available budget remains <strong>${escapeHtml(remLabel)}</strong>.${completeSuffix}`,
+                            'info'
+                        );
+                    }
+
+                    if (finalDraft.status.is_complete) {
+                        showToast(
+                            '<strong>Draft Complete!</strong> All rounds finished.',
+                            'your-turn',
+                            { autoHideMs: 5000 }
+                        );
+                    } else {
+                        showToast(
+                            `<strong>Your Turn!</strong> Round ${escapeHtml(finalDraft.status.current_round)} &bull; Pick ${escapeHtml(finalDraft.status.pick_in_round)} — You are back on the clock.`,
+                            'your-turn',
+                            { autoHideMs: 4200 }
+                        );
+                    }
+                };
+
+                if (finalPickIndex > prevPickIndex + 1) {
+                    startedSteppedBots = true;
+                    isSubmittingPick = false;
+                    isBotSimulating = true;
+                    let simIdx = prevPickIndex + 1;
+                    skipBotSimFn = finishToFinalState;
+
+                    const picksByOverall = new Map(((finalDraft.all_picks) || []).map(pk => [Number(pk.overall_pick), pk]));
+
+                    const applySimStep = () => {
+                        draftState = buildSteppedDraftView(finalDraft, prevAvailPlayers, simIdx);
+                        selectedRoundView = draftState.status.current_round;
+                        renderAll();
+
+                        const onClock = draftState.status.on_the_clock;
+                        const justCompleted = picksByOverall.get(simIdx);
+                        const onClockLabel = onClock ? `${escapeHtml(onClock.name)} (${escapeHtml(draftState.status.pick_label)})` : 'Next Club';
+
+                        if (simIdx === prevPickIndex + 1) {
+                            const userActionHtml = picked
+                                ? `<strong>You drafted ${escapeHtml(picked.name)}!</strong>`
+                                : '<strong>Pick passed!</strong>';
+                            showBanner(`${userActionHtml} AI clubs are now making their picks — <strong>${onClockLabel}</strong> is on the clock...`, 'info');
+                            showToast(
+                                `${userActionHtml}<br><span style="color:#d98ff8;">Bot Picking:</span> ${onClockLabel} on the clock...`,
+                                'bot',
+                                { showSkip: true }
+                            );
+                        } else if (justCompleted) {
+                            const botAction = justCompleted.player
+                                ? `drafted <strong>${escapeHtml(justCompleted.player.name)}</strong> (${escapeHtml(justCompleted.player.pos_code)})`
+                                : `passed (${escapeHtml(justCompleted.pass_reason || 'Passed')})`;
+                            showBanner(
+                                `<strong>${escapeHtml(justCompleted.team_name)}</strong> (${escapeHtml(justCompleted.pick_label)}) ${botAction}. Next: <strong>${onClockLabel}</strong>...`,
+                                'info'
+                            );
+                            showToast(
+                                `<strong>${escapeHtml(justCompleted.team_name)}</strong> ${botAction}<br><span style="color:#d98ff8;">On The Clock:</span> ${onClockLabel}`,
+                                'bot',
+                                { showSkip: true }
+                            );
+                        }
+                    };
+
+                    applySimStep();
+                    botSimTimer = setInterval(() => {
+                        simIdx += 1;
+                        if (simIdx >= finalPickIndex) {
+                            finishToFinalState();
+                        } else {
+                            applySimStep();
+                        }
+                    }, 520);
+                } else {
+                    isSubmittingPick = false;
+                    finishToFinalState();
                 }
             }
         } catch (err) {
             showBanner('Network error while submitting draft pick. Please try again.', 'error');
+            showToast('<strong>Network error</strong> while submitting draft pick.', 'error', { autoHideMs: 5000 });
         } finally {
             isSubmittingPick = false;
-            renderAll();
+            if (!startedSteppedBots) {
+                renderAll();
+            }
         }
     }
 
     async function resetDraft() {
         if (isSubmittingPick) return;
+        clearBotSimTimer();
         isSubmittingPick = true;
         renderAll();
 
@@ -593,8 +913,8 @@
                 watchlistIds.length = 0;
                 localStorage.removeItem(watchlistStorageKey);
                 initWatchlist();
-                resetTimer();
                 showBanner('Draft reset! Opening AI bot picks from your chosen leagues have been simulated and you are on the clock.', 'info');
+                showToast('<strong>Draft Reset!</strong> Round 1 — Your Turn.', 'your-turn', { autoHideMs: 3500 });
             }
         } catch (err) {
             showBanner('Unable to reset draft right now.', 'error');
@@ -666,6 +986,13 @@
         });
     }
 
+    const passPickBtn = document.getElementById('passPickBtn');
+    if (passPickBtn) {
+        passPickBtn.addEventListener('click', () => {
+            submitDraftPick({ pass_pick: true });
+        });
+    }
+
     const resetBtn = document.getElementById('resetDraftBtn');
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
@@ -676,5 +1003,4 @@
     // Initialize
     initWatchlist();
     renderAll();
-    startTimer();
 })();

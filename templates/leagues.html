@@ -65,11 +65,11 @@
 
                                     <span class="league-draft-progress">
                                         {% if summary.draft_complete %}
-                                            Draft Complete (11/11)
+                                            Draft Complete ({{ summary.drafted_count }}/{{ summary.total_slots }})
                                         {% elif summary.drafted_count > 0 %}
-                                            {{ summary.drafted_count }}/{{ summary.total_slots }} Drafted
+                                            {{ summary.drafted_count }}/{{ summary.total_slots }} Signed
                                         {% else %}
-                                            0/{{ summary.total_slots }} Drafted
+                                            0/{{ summary.total_slots }} Signed
                                         {% endif %}
                                     </span>
                                 </div>
@@ -79,6 +79,9 @@
                                     Your Club: <strong style="color: #5ef27e;">{{ lg.user_team_name or (current_user.username ~ ' FC') }}</strong>
                                     &bull; <strong>{{ lg.bot_count + 1 }}</strong> Total Teams ({{ lg.bot_count }} AI {{ 'Bot' if lg.bot_count == 1 else 'Bots' }})
                                 </p>
+                                <p style="margin-top: 0.3rem; font-size: 0.9rem; color: #d1d1d6;">
+                                    Available Budget: <strong style="color: #5ef27e;">{{ summary.remaining_budget_label }}</strong> / {{ summary.max_budget_label }} Max ({{ summary.placeholder_contract_label }} per player)
+                                </p>
 
                                 {% if lg.teams %}
                                     <div style="margin-top: 1rem;">
@@ -86,7 +89,7 @@
                                         <div style="display: flex; flex-wrap: wrap; gap: 0.38rem;">
                                             {% for tm in lg.teams %}
                                                 <span class="club-pill {% if tm.is_user %}club-pill-you{% endif %}">
-                                                    {% if tm.is_user %}YOU &bull; {{ tm.name }}{% else %}{{ tm.name }}{% endif %}
+                                                    {% if tm.is_user %}YOU &bull; {{ tm.name }} ({{ tm.remaining_budget_label }}){% else %}{{ tm.name }} ({{ tm.remaining_budget_label }}){% endif %}
                                                 </span>
                                             {% endfor %}
                                         </div>

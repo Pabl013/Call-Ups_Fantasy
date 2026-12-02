@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Players Scouting — Call-Ups Fantasy</title>
 
     <!-- Fonts -->
@@ -30,14 +31,129 @@
                 {% endif %}
             {% endwith %}
 
-            <div class="dashboard-hero text-center" style="margin-bottom: 2.25rem;">
+            <div class="dashboard-hero text-center" style="margin-bottom: 2rem;">
+                {% if user_league %}
+                    <span class="eyebrow-pill">{{ user_league.name }} &bull; League #{{ user_league.code }}</span>
+                {% endif %}
                 <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
-                    Scout Players.
+                    Scout &amp; Recruit Players.
                 </h1>
-                <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 0; font-size: 1.15rem;">
-                    Search live player profiles across world football and pin standout targets to your Call-Ups shortlist.
+                <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1rem; font-size: 1.15rem;">
+                    Search player profiles across world football, pin targets to your Watchlist, and use your remaining club budget after the draft to fill open Starting XI slots ({{ team_summary.placeholder_contract_label }} placeholder contract).
                 </p>
+
+                {% if user_leagues and user_leagues|length > 1 %}
+                    <div class="inline-league-switcher">
+                        <span class="switcher-caption">Active League:</span>
+                        {% for lg in user_leagues %}
+                            <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="players">
+                                <button
+                                    type="submit"
+                                    class="switch-league-chip {% if user_league and lg.code == user_league.code %}active{% endif %}"
+                                >
+                                    {{ lg.user_team_name }} &mdash; {{ lg.name }} ({{ lg.team_budget_label }})
+                                </button>
+                            </form>
+                        {% endfor %}
+                    </div>
+                {% endif %}
             </div>
+
+            <!-- Active Club Budget & Post-Draft Recruitment Status Card -->
+            {% if user_league %}
+                <div class="bento-card team-summary-banner players-budget-banner" style="margin-bottom: 2rem;">
+                    <div class="team-summary-top" style="margin-bottom: 1.35rem;">
+                        <div>
+                            {% if team_summary.draft_complete %}
+                                <span class="card-tag tag-green" id="playersRecruitWindowTag" style="margin-bottom: 0.45rem;">Post-Draft Recruiting Open</span>
+                            {% else %}
+                                <span class="card-tag tag-blue" id="playersRecruitWindowTag" style="margin-bottom: 0.45rem;">Draft In Progress &bull; Watchlist Mode</span>
+                            {% endif %}
+                            <h3 style="font-size: 1.65rem; margin-bottom: 0.2rem;">{{ user_league.user_team_name }}</h3>
+                            <p style="font-size: 0.94rem;">
+                                {% if team_summary.draft_complete %}
+                                    Recruit players into any open Starting XI position slot below using your available club budget ({{ team_summary.placeholder_contract_label }} per player).
+                                {% else %}
+                                    Complete your league draft first to unlock direct player signings here. You can pin targets to your Watchlist anytime.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+                            {% if not team_summary.draft_complete %}
+                                <a href="{{ url_for('draftRoom') }}" class="btn-ultra btn-compact">
+                                    Go to Draft Room &rarr;
+                                </a>
+                            {% else %}
+                                <a href="{{ url_for('team_page') }}" class="btn-ultra btn-compact">
+                                    View Starting XI &rarr;
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="team-stats-grid">
+                        <div class="team-stat-tile">
+                            <span class="micro-label">AVAILABLE BUDGET</span>
+                            <span class="micro-val" id="playersRemainingBudgetVal" style="font-size: 1.2rem; color: #5ef27e;">
+                                {{ team_summary.remaining_budget_label }}
+                            </span>
+                            <span class="roster-player-sub" id="playersSpentSubText">
+                                of {{ team_summary.max_budget_label }} Max ({{ team_summary.spent_budget_label }} spent)
+                            </span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">PLACEHOLDER CONTRACT</span>
+                            <span class="micro-val" style="font-size: 1.2rem;">{{ team_summary.placeholder_contract_label }}</span>
+                            <span class="roster-player-sub">Fixed per player</span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">SQUAD FILLED</span>
+                            <span class="micro-val" id="playersFilledCountVal" style="font-size: 1.2rem;">
+                                {{ team_summary.signed_squad_count }} / {{ team_summary.total_squad_slots }}
+                            </span>
+                            <span class="roster-player-sub" id="playersOpenSlotsSubText">
+                                XI {{ team_summary.drafted_count }}/11 &bull; Bench {{ team_summary.bench_count }}/5 &bull; Taxi {{ team_summary.taxi_count }}/3
+                            </span>
+                        </div>
+                        <div class="team-stat-tile">
+                            <span class="micro-label">POSITION SLOTS</span>
+                            <span class="micro-val" id="playersPosBreakdownText" style="font-size: 0.9rem;">
+                                ATT {{ team_summary.counts_by_pos['ATT'] }}/3 &bull;
+                                MID {{ team_summary.counts_by_pos['MID'] }}/3 &bull;
+                                DEF {{ team_summary.counts_by_pos['DEF'] }}/4 &bull;
+                                GK {{ team_summary.counts_by_pos['GK'] }}/1
+                            </span>
+                            <span class="roster-player-sub" id="playersOpenPosPillsText">
+                                {% if team_summary.open_positions %}
+                                    Open XI: {{ team_summary.open_positions | join(', ') }} &bull; Bench {{ team_summary.open_bench_slots }} &bull; Taxi {{ team_summary.open_taxi_slots }}
+                                {% elif team_summary.open_bench_slots > 0 %}
+                                    XI full &bull; {{ team_summary.open_bench_slots }} Bench + {{ team_summary.open_taxi_slots }} Taxi open
+                                {% elif team_summary.open_taxi_slots > 0 %}
+                                    XI &amp; Bench full &bull; {{ team_summary.open_taxi_slots }} Taxi open
+                                {% else %}
+                                    All 19 squad slots full
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="bento-card text-center" style="margin-bottom: 2rem; padding: 2rem;">
+                    <span class="card-tag tag-blue" style="align-self: center;">No Active League</span>
+                    <h3 style="font-size: 1.5rem;">Create a League to Unlock Your $100.0M Club Budget</h3>
+                    <p style="font-size: 0.95rem; max-width: 520px; margin: 0.35rem auto 1.25rem;">
+                        You can scout players and build a Watchlist now, or create a league to configure your team's max budget and recruit players.
+                    </p>
+                    <div>
+                        <a href="{{ url_for('new_league') }}" class="btn-ultra btn-compact">+ Create a League</a>
+                    </div>
+                </div>
+            {% endif %}
+
+            <!-- Live Recruitment Feedback Alert -->
+            <div id="recruitFeedbackBanner" class="auth-alert" style="display: none;"></div>
 
             <!-- Scouting Search Hub Bento -->
             <section id="scouting-hub" class="scout-hub-bento">
@@ -46,7 +162,7 @@
                     <div>
                         <span class="card-tag tag-purple">Player Search</span>
                         <h2 class="scout-title">Scout Player Profiles</h2>
-                        <p class="scout-subtitle">Inspect age, nationality, tactical position, and contract valuation.</p>
+                        <p class="scout-subtitle">Inspect age, nationality, tactical position, and {{ team_summary.placeholder_contract_label }} placeholder contract valuation.</p>
                     </div>
                 </div>
 
@@ -101,7 +217,7 @@
                 <p style="font-size: 0.96rem;">Pin standout players from your scouting search to keep track of priority targets.</p>
                 <div id="shortlistTray" class="shortlist-tray">
                     <div class="shortlist-empty">
-                        Search above and click <strong>+ Call Up</strong> on any player profile to pin them here.
+                        Search above and click <strong>+ Watchlist</strong> on any player profile to pin them here.
                     </div>
                 </div>
             </div>
@@ -151,9 +267,17 @@
         </div>
     </div>
 
-    <!-- Pass initial server-rendered players (if any) to JavaScript -->
+    <!-- Pass initial server-rendered players and active league budget summary to JavaScript -->
     <script id="initialPlayersData" type="application/json">
         {{ (players or []) | tojson }}
+    </script>
+    <script id="initialTeamSummaryData" type="application/json">
+        {{ {
+            "league_code": user_league.code if user_league else None,
+            "league_name": user_league.name if user_league else None,
+            "user_team_name": user_league.user_team_name if user_league else None,
+            "summary": team_summary
+        } | tojson }}
     </script>
 
     <script src="{{ url_for('static', filename='js/home.js') }}"></script>

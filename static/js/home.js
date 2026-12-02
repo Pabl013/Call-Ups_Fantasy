@@ -7,9 +7,24 @@
         currentPlayers = [];
     }
 
+    const teamSummaryEl = document.getElementById('initialTeamSummaryData');
+    let teamContext = { league_code: null, league_name: null, user_team_name: null, summary: null };
+    try {
+        if (teamSummaryEl && teamSummaryEl.textContent) {
+            teamContext = JSON.parse(teamSummaryEl.textContent) || teamContext;
+        }
+    } catch (e) {
+        // Ignore parse errors
+    }
+
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
     const PLACEHOLDER_CONTRACT_VALUE = '$10.0M';
+    const PLACEHOLDER_CONTRACT_AMOUNT = 10000000;
     let activeFilter = 'all';
     let selectedPlayerId = currentPlayers.length > 0 ? currentPlayers[0].id : null;
+    let isRecruitingPlayer = false;
     const SHORTLIST_STORAGE_KEY = 'callups_scout_shortlist_v1';
     const shortlist = new Map();
     try {
@@ -39,6 +54,7 @@
     const searchBtnText = document.getElementById('searchBtnText');
     const searchSpinner = document.getElementById('searchSpinner');
     const errorBanner = document.getElementById('searchErrorBanner');
+    const recruitFeedbackBanner = document.getElementById('recruitFeedbackBanner');
     const resultsSection = document.getElementById('scoutingResultsSection');
     const spotlightCard = document.getElementById('playerSpotlightCard');
     const bentoGrid = document.getElementById('playersBentoGrid');
@@ -66,19 +82,19 @@
     function getPositionMeta(position) {
         const pos = (position || 'Unknown').trim();
         const lower = pos.toLowerCase();
-        if (lower.includes('attack') || lower.includes('forward') || lower.includes('striker')) {
-            return { label: pos, code: 'ATT', theme: 'pos-attacker', accent: '#ff453a' };
+        if (lower.includes('attack') || lower.includes('forward') || lower.includes('striker') || lower === 'att') {
+            return { label: pos, code: 'ATT', slotCode: 'ATT', theme: 'pos-attacker', accent: '#ff453a' };
         }
-        if (lower.includes('midfield')) {
-            return { label: pos, code: 'MID', theme: 'pos-midfielder', accent: '#30d158' };
+        if (lower.includes('midfield') || lower === 'mid') {
+            return { label: pos, code: 'MID', slotCode: 'MID', theme: 'pos-midfielder', accent: '#30d158' };
         }
-        if (lower.includes('defend') || lower.includes('back')) {
-            return { label: pos, code: 'DEF', theme: 'pos-defender', accent: '#2997ff' };
+        if (lower.includes('defend') || lower.includes('back') || lower === 'def') {
+            return { label: pos, code: 'DEF', slotCode: 'DEF', theme: 'pos-defender', accent: '#2997ff' };
         }
-        if (lower.includes('goal') || lower.includes('keeper')) {
-            return { label: pos, code: 'GK', theme: 'pos-goalkeeper', accent: '#ffd60a' };
+        if (lower.includes('goal') || lower.includes('keeper') || lower === 'gk') {
+            return { label: pos, code: 'GK', slotCode: 'GK', theme: 'pos-goalkeeper', accent: '#ffd60a' };
         }
-        return { label: pos || 'Unassigned', code: 'PRO', theme: 'pos-default', accent: '#bf5af2' };
+        return { label: pos || 'Midfielder', code: 'MID', slotCode: 'MID', theme: 'pos-default', accent: '#bf5af2' };
     }
 
     function getInitials(player) {
@@ -94,17 +110,217 @@
         return parts || player.name || 'Unknown Player';
     }
 
+    function showRecruitFeedback(htmlMessage, variant = 'success') {
+        if (!recruitFeedbackBanner) return;
+        const cls = variant === 'error'
+            ? 'auth-alert auth-alert-danger'
+            : 'auth-alert auth-alert-success';
+        recruitFeedbackBanner.className = cls;
+        recruitFeedbackBanner.innerHTML = htmlMessage;
+        recruitFeedbackBanner.style.display = 'block';
+        recruitFeedbackBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function syncBudgetBannerDom() {
+        const summary = (teamContext && teamContext.summary) || null;
+        if (!summary) return;
+
+        const remEl = document.getElementById('playersRemainingBudgetVal');
+        const spentSubEl = document.getElementById('playersSpentSubText');
+        const filledEl = document.getElementById('playersFilledCountVal');
+        const openSubEl = document.getElementById('playersOpenSlotsSubText');
+        const posBreakEl = document.getElementById('playersPosBreakdownText');
+        const openPosEl = document.getElementById('playersOpenPosPillsText');
+
+        if (remEl && summary.remaining_budget_label) {
+            remEl.textContent = summary.remaining_budget_label;
+            remEl.style.color = (summary.remaining_budget >= (summary.placeholder_contract_value || PLACEHOLDER_CONTRACT_AMOUNT))
+                ? '#5ef27e'
+                : '#ff6961';
+        }
+        if (spentSubEl) {
+            spentSubEl.textContent = `of ${summary.max_budget_label} Max (${summary.spent_budget_label} spent)`;
+        }
+        if (filledEl) {
+            const signedTotal = summary.signed_squad_count != null ? summary.signed_squad_count : summary.drafted_count;
+            const totalCap = summary.total_squad_slots || summary.total_slots;
+            filledEl.textContent = `${signedTotal} / ${totalCap}`;
+        }
+        if (openSubEl) {
+            const xiCount = Number(summary.drafted_count || 0);
+            const benchCount = Number(summary.bench_count || 0);
+            const taxiCount = Number(summary.taxi_count || 0);
+            openSubEl.textContent = `XI ${xiCount}/11 • Bench ${benchCount}/5 • Taxi ${taxiCount}/3`;
+        }
+        if (posBreakEl && summary.counts_by_pos) {
+            const c = summary.counts_by_pos;
+            posBreakEl.textContent = `ATT ${c.ATT || 0}/3 • MID ${c.MID || 0}/3 • DEF ${c.DEF || 0}/4 • GK ${c.GK || 0}/1`;
+        }
+        if (openPosEl) {
+            const openList = summary.open_positions || [];
+            const openBench = Number(summary.open_bench_slots || 0);
+            const openTaxi = Number(summary.open_taxi_slots || 0);
+            if (openList.length > 0) {
+                openPosEl.textContent = `Open XI: ${openList.join(', ')} • Bench ${openBench} • Taxi ${openTaxi}`;
+            } else if (openBench > 0) {
+                openPosEl.textContent = `XI full • ${openBench} Bench + ${openTaxi} Taxi open`;
+            } else if (openTaxi > 0) {
+                openPosEl.textContent = `XI & Bench full • ${openTaxi} Taxi open`;
+            } else {
+                openPosEl.textContent = 'All 19 squad slots full';
+            }
+        }
+    }
+
+    function getRecruitActionState(player) {
+        const posMeta = getPositionMeta(player.pos_code || player.position);
+        const contractLabel = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+        const summary = (teamContext && teamContext.summary) || null;
+
+        if (!teamContext || !teamContext.league_code || !summary) {
+            return {
+                disabled: true,
+                label: 'Create League First',
+                stateClass: 'is-locked',
+                title: 'Create or select a league to recruit players.',
+            };
+        }
+
+        const takenMap = summary.league_taken_players || {};
+        const takenEntry = takenMap[String(player.id)];
+        if (takenEntry) {
+            if (takenEntry.is_user) {
+                return {
+                    disabled: true,
+                    label: '✓ On Your Squad',
+                    stateClass: 'is-signed-user',
+                    title: 'This player is already on your squad.',
+                };
+            }
+            return {
+                disabled: true,
+                label: `Signed (${takenEntry.team_name})`,
+                stateClass: 'is-locked',
+                title: `Already on ${takenEntry.team_name} in this league.`,
+            };
+        }
+
+        if (!summary.draft_complete) {
+            return {
+                disabled: true,
+                label: 'Complete Draft First',
+                stateClass: 'is-locked',
+                title: 'Finish your league draft in the Draft Room before recruiting in the Players tab.',
+            };
+        }
+
+        const openSet = new Set(summary.open_positions || []);
+        const openBench = Number(summary.open_bench_slots != null ? summary.open_bench_slots : 5);
+        const openTaxi = Number(summary.open_taxi_slots != null ? summary.open_taxi_slots : 3);
+        const hasXiSlot = openSet.has(posMeta.slotCode);
+        if (!hasXiSlot && openBench <= 0 && openTaxi <= 0) {
+            return {
+                disabled: true,
+                label: 'Squad Full',
+                stateClass: 'is-locked',
+                title: 'Your Starting XI, Bench, and Taxi Squad are all full.',
+            };
+        }
+
+        const reqCost = Number(summary.placeholder_contract_value || PLACEHOLDER_CONTRACT_AMOUNT);
+        if (Number(summary.remaining_budget || 0) < reqCost) {
+            return {
+                disabled: true,
+                label: `No Budget (${summary.remaining_budget_label || '$0.0M'})`,
+                stateClass: 'is-locked',
+                title: `Insufficient budget: ${summary.remaining_budget_label || '$0.0M'} left, ${contractLabel} required.`,
+            };
+        }
+
+        if (isRecruitingPlayer) {
+            return {
+                disabled: true,
+                label: 'Recruiting...',
+                stateClass: 'is-locked',
+                title: 'Submitting player signing...',
+            };
+        }
+
+        const targetBucket = hasXiSlot ? `${posMeta.slotCode} slot` : (openBench > 0 ? 'Bench' : 'Taxi Squad');
+        const labelPrefix = hasXiSlot ? 'Recruit' : (openBench > 0 ? 'Recruit (Bench)' : 'Recruit (Taxi)');
+        return {
+            disabled: false,
+            label: `${labelPrefix} • ${contractLabel}`,
+            stateClass: 'is-ready',
+            title: `Sign to an open ${targetBucket} for ${contractLabel}`,
+        };
+    }
+
+    async function recruitPlayer(player) {
+        if (!player || isRecruitingPlayer) return;
+        if (!teamContext || !teamContext.league_code) {
+            showRecruitFeedback('Please create or select an active league before recruiting players.', 'error');
+            return;
+        }
+
+        isRecruitingPlayer = true;
+        if (currentPlayers.length > 0) {
+            renderGrid();
+        }
+        renderShortlistTray();
+
+        try {
+            const response = await fetch('/api/players/recruit', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({
+                    league_code: teamContext.league_code,
+                    player: player,
+                }),
+            });
+            const data = await response.json();
+            if (data.team_summary) {
+                teamContext.summary = data.team_summary;
+                syncBudgetBannerDom();
+            }
+
+            if (!response.ok || data.error) {
+                showRecruitFeedback(escapeHtml(data.error || 'Could not recruit player.'), 'error');
+            } else if (data.recruited_player) {
+                const rp = data.recruited_player;
+                const remLabel = (teamContext.summary && teamContext.summary.remaining_budget_label) || '';
+                showRecruitFeedback(
+                    `<strong>Recruited ${escapeHtml(rp.name)}</strong> into slot <strong>${escapeHtml(data.slot_filled || rp.pos_code)}</strong> for <strong>${escapeHtml(rp.contract_label || PLACEHOLDER_CONTRACT_VALUE)}</strong>! Remaining budget: <strong>${escapeHtml(remLabel)}</strong>. <a href="/team" style="text-decoration: underline; font-weight: 700; margin-left: 0.35rem;">View Starting XI &rarr;</a>`,
+                    'success'
+                );
+            }
+        } catch (err) {
+            showRecruitFeedback('Network error while recruiting player. Please try again.', 'error');
+        } finally {
+            isRecruitingPlayer = false;
+            if (currentPlayers.length > 0) {
+                renderGrid();
+            }
+            renderShortlistTray();
+        }
+    }
+
     function renderSpotlight(player) {
         if (!player) {
             spotlightCard.innerHTML = '';
             return;
         }
-        const posMeta = getPositionMeta(player.position);
+        const posMeta = getPositionMeta(player.pos_code || player.position);
         const fullName = getFullName(player);
         const displayName = player.name || fullName;
         const isPinned = shortlist.has(player.id);
         const ageDisplay = player.age ? `${player.age} yrs` : 'N/A';
         const natDisplay = player.nationality || 'International';
+        const contractDisplay = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+        const recruitState = getRecruitActionState(player);
 
         spotlightCard.className = `spotlight-dossier-card ${posMeta.theme}`;
         spotlightCard.innerHTML = `
@@ -124,7 +340,7 @@
                 <div class="spotlight-info-col">
                     <div class="spotlight-top-meta">
                         <span class="spotlight-dossier-tag">ACTIVE SCOUTING DOSSIER</span>
-                        <span class="spotlight-id-pill">Contract: ${escapeHtml(PLACEHOLDER_CONTRACT_VALUE)}</span>
+                        <span class="spotlight-id-pill">Contract: ${escapeHtml(contractDisplay)}</span>
                     </div>
 
                     <h2 class="spotlight-player-name">${escapeHtml(displayName)}</h2>
@@ -147,13 +363,27 @@
                 </div>
 
                 <div class="spotlight-action-col">
+                    <button
+                        type="button"
+                        class="btn-recruit-spotlight ${recruitState.stateClass}"
+                        data-recruit-spotlight-id="${escapeHtml(player.id)}"
+                        title="${escapeHtml(recruitState.title)}"
+                        ${recruitState.disabled ? 'disabled' : ''}
+                    >
+                        ${escapeHtml(recruitState.label)}
+                    </button>
                     <button type="button" class="btn-callup-spotlight ${isPinned ? 'is-pinned' : ''}" data-callup-id="${escapeHtml(player.id)}">
-                        ${isPinned ? '✓ Pinned to Call-Ups' : '+ Call Up to League'}
+                        ${isPinned ? '✓ Watchlisted' : '+ Watchlist'}
                     </button>
                     <span class="spotlight-hint">Click any card below to switch dossier</span>
                 </div>
             </div>
         `;
+
+        const recruitBtn = spotlightCard.querySelector('[data-recruit-spotlight-id]');
+        if (recruitBtn) {
+            recruitBtn.addEventListener('click', () => recruitPlayer(player));
+        }
 
         const btn = spotlightCard.querySelector('[data-callup-id]');
         if (btn) {
@@ -185,11 +415,13 @@
         renderSpotlight(activePlayer);
 
         bentoGrid.innerHTML = filtered.map(player => {
-            const posMeta = getPositionMeta(player.position);
+            const posMeta = getPositionMeta(player.pos_code || player.position);
             const fullName = getFullName(player);
             const displayName = player.name || fullName;
             const isSelected = player.id === selectedPlayerId;
             const isPinned = shortlist.has(player.id);
+            const contractDisplay = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+            const recruitState = getRecruitActionState(player);
 
             return `
                 <article class="player-bento-card ${posMeta.theme} ${isSelected ? 'is-selected' : ''}" data-player-id="${escapeHtml(player.id)}">
@@ -200,7 +432,7 @@
                             <span class="pos-dot"></span>
                             ${escapeHtml(posMeta.label)}
                         </span>
-                        <button type="button" class="card-pin-btn ${isPinned ? 'is-pinned' : ''}" data-pin-id="${escapeHtml(player.id)}" title="${isPinned ? 'Remove from Call-Ups' : 'Add to Call-Ups'}">
+                        <button type="button" class="card-pin-btn ${isPinned ? 'is-pinned' : ''}" data-pin-id="${escapeHtml(player.id)}" title="${isPinned ? 'Remove from Watchlist' : 'Pin to Watchlist'}">
                             ${isPinned ? '✓' : '+'}
                         </button>
                     </div>
@@ -230,9 +462,19 @@
                         </div>
                         <div class="micro-stat">
                             <span class="micro-label">CONTRACT</span>
-                            <span class="micro-val">${escapeHtml(PLACEHOLDER_CONTRACT_VALUE)}</span>
+                            <span class="micro-val" style="color: #5ef27e;">${escapeHtml(contractDisplay)}</span>
                         </div>
                     </div>
+
+                    <button
+                        type="button"
+                        class="btn-recruit-card ${recruitState.stateClass}"
+                        data-recruit-card-id="${escapeHtml(player.id)}"
+                        title="${escapeHtml(recruitState.title)}"
+                        ${recruitState.disabled ? 'disabled' : ''}
+                    >
+                        ${escapeHtml(recruitState.label)}
+                    </button>
                 </article>
             `;
         }).join('');
@@ -240,7 +482,7 @@
         // Attach card listeners
         bentoGrid.querySelectorAll('.player-bento-card').forEach(card => {
             card.addEventListener('click', (e) => {
-                if (e.target.closest('[data-pin-id]')) return;
+                if (e.target.closest('[data-pin-id]') || e.target.closest('[data-recruit-card-id]')) return;
                 const id = Number(card.getAttribute('data-player-id'));
                 const found = currentPlayers.find(p => p.id === id);
                 if (found) {
@@ -259,6 +501,15 @@
                 const id = Number(btn.getAttribute('data-pin-id'));
                 const found = currentPlayers.find(p => p.id === id);
                 if (found) toggleShortlist(found);
+            });
+        });
+
+        bentoGrid.querySelectorAll('[data-recruit-card-id]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = Number(btn.getAttribute('data-recruit-card-id'));
+                const found = currentPlayers.find(p => p.id === id);
+                if (found) recruitPlayer(found);
             });
         });
     }
@@ -296,19 +547,35 @@
         if (count === 0) {
             shortlistTray.innerHTML = `
                 <div class="shortlist-empty">
-                    Search above and click <strong>+ Call Up</strong> on any player profile to pin them here.
+                    Search above and click <strong>+ Watchlist</strong> on any player profile to pin them here.
                 </div>
             `;
             return;
         }
 
-        shortlistTray.innerHTML = Array.from(shortlist.values()).map(p => `
-            <div class="shortlist-chip">
-                ${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" class="shortlist-chip-img">` : ''}
-                <span class="shortlist-chip-name">${escapeHtml(p.name || getFullName(p))}</span>
-                <button type="button" class="shortlist-chip-remove" data-remove-id="${escapeHtml(p.id)}" title="Remove">&times;</button>
-            </div>
-        `).join('');
+        shortlistTray.innerHTML = Array.from(shortlist.values()).map(p => {
+            const rState = getRecruitActionState(p);
+            const showQuickRecruit = !rState.disabled;
+            return `
+                <div class="shortlist-chip">
+                    ${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" class="shortlist-chip-img">` : ''}
+                    <span class="shortlist-chip-name">${escapeHtml(p.name || getFullName(p))}</span>
+                    ${showQuickRecruit
+                        ? `<button type="button" class="shortlist-chip-recruit" data-shortlist-recruit-id="${escapeHtml(p.id)}" title="${escapeHtml(rState.title)}">Recruit</button>`
+                        : ''
+                    }
+                    <button type="button" class="shortlist-chip-remove" data-remove-id="${escapeHtml(p.id)}" title="Remove">&times;</button>
+                </div>
+            `;
+        }).join('');
+
+        shortlistTray.querySelectorAll('[data-shortlist-recruit-id]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = Number(btn.getAttribute('data-shortlist-recruit-id'));
+                const pObj = shortlist.get(id);
+                if (pObj) recruitPlayer(pObj);
+            });
+        });
 
         shortlistTray.querySelectorAll('[data-remove-id]').forEach(btn => {
             btn.addEventListener('click', () => {
