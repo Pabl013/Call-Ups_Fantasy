@@ -1,17 +1,13 @@
 ToDo List
 -
 
-- Landing page (If first time):
-  - create new league feature
-    ToDo:
-    - Contracts system
-    - trade page and system
-- Home Page:
-  - My team page
-    - ~~team with starting XI, bench, taxi squad~~
-  - League
-    ~~- only members of league can access. Code locked or something.~~
-  - Players (search players)
+
+  ToDo:
+- Contracts system
+- trade page and system
+- Move - remove player from team function team html
+- fix phone view mode
+
 - Creation of bots:
   - way to choose players in draft:
 - Privacy Policy & etc...
