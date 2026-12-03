@@ -457,7 +457,7 @@ def get_user_leagues(user) -> list[dict]:
                 for i in range(1, bot_count + 1)
             ]
 
-        def _ds_progress_key(ds_obj: dict) -> tuple[int, int, int]:
+        def _ds_progress_key(ds_obj: dict) -> tuple[int, int, int, int]:
             locks_root = ds_obj.get("weekly_locks") if isinstance(ds_obj.get("weekly_locks"), dict) else {}
             lock_total = sum(
                 len(t_map)
@@ -467,6 +467,7 @@ def get_user_leagues(user) -> list[dict]:
             return (
                 int(ds_obj.get("current_pick_index") or 0),
                 len(ds_obj.get("post_draft_signings") or []),
+                len(ds_obj.get("trades") or []),
                 lock_total,
             )
 
@@ -811,6 +812,88 @@ def build_user_team_view(league: dict | None) -> dict:
     }
 
 
+def build_trade_teams_payload(league: dict | None) -> list[dict]:
+    """Return all teams in the league along with each team's signed players (Starting XI, Bench, and Taxi)."""
+    if not isinstance(league, dict):
+        return []
+
+    draft_state = league.get("draft_state") if isinstance(league.get("draft_state"), dict) else {}
+    raw_rosters = draft_state.get("rosters") if isinstance(draft_state.get("rosters"), dict) else {}
+    raw_bench = draft_state.get("bench_rosters") if isinstance(draft_state.get("bench_rosters"), dict) else {}
+    raw_taxi = draft_state.get("taxi_rosters") if isinstance(draft_state.get("taxi_rosters"), dict) else {}
+
+    teams_payload: list[dict] = []
+    for tm in (league.get("teams") or []):
+        if not isinstance(tm, dict):
+            continue
+        tid = str(tm.get("id") or "").strip()
+        if not tid:
+            continue
+
+        seen_pids: set[str] = set()
+        team_players: list[dict] = []
+        for bucket in (raw_rosters, raw_bench, raw_taxi):
+            slots = bucket.get(tid)
+            if not isinstance(slots, list):
+                continue
+            for slot_entry in slots:
+                if not isinstance(slot_entry, dict) or not isinstance(slot_entry.get("player"), dict):
+                    continue
+                pl = slot_entry["player"]
+                pid = pl.get("id")
+                pid_key = str(pid) if pid is not None else ""
+                if pid_key and pid_key in seen_pids:
+                    continue
+                if pid_key:
+                    seen_pids.add(pid_key)
+
+                pos_full, pos_code = _normalize_pos_pair(
+                    pl.get("pos_code") or pl.get("position") or slot_entry.get("pos_code")
+                )
+                c_val = int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+                c_label = pl.get("contract_label") or format_contract_value(c_val)
+
+                team_players.append({
+                    "id": pid,
+                    "name": pl.get("name") or "Unknown Player",
+                    "role": pl.get("role") or pos_full,
+                    "position": pl.get("position") or pos_full,
+                    "pos_code": pos_code,
+                    "nationality": pl.get("nationality") or "—",
+                    "photo": pl.get("photo") or "",
+                    "league_label": pl.get("league_label") or pl.get("league_name") or "",
+                    "proj_pts": round(float(pl.get("proj_pts") or 0.0), 1),
+                    "contract_value": c_val,
+                    "contract_label": c_label,
+                    "slot": slot_entry.get("slot") or pos_code,
+                })
+
+        max_b = normalize_team_budget(tm.get("max_budget") or league.get("team_budget"))
+        spent_b = (
+            sum(int(p["contract_value"]) for p in team_players)
+            if team_players
+            else int(tm.get("spent_budget") or 0)
+        )
+        rem_b = max(0, max_b - spent_b)
+
+        teams_payload.append({
+            "id": tid,
+            "name": tm.get("name") or tid,
+            "is_user": bool(tm.get("is_user") or tid == "user"),
+            "manager": tm.get("manager") or ("You" if tm.get("is_user") else "AI Bot"),
+            "max_budget": max_b,
+            "spent_budget": spent_b,
+            "remaining_budget": rem_b,
+            "max_budget_label": format_budget_millions(max_b),
+            "spent_budget_label": format_budget_millions(spent_b),
+            "remaining_budget_label": format_budget_millions(rem_b),
+            "players": team_players,
+            "player_count": len(team_players),
+        })
+
+    return teams_payload
+
+
 def _ensure_reserve_slots(rosters_bucket: dict, team_id: str, template: list[dict]) -> list[dict]:
     existing = rosters_bucket.get(team_id)
     if isinstance(existing, list) and len(existing) == len(template):
@@ -821,6 +904,336 @@ def _ensure_reserve_slots(rosters_bucket: dict, team_id: str, template: list[dic
     ]
     rosters_bucket[team_id] = fresh
     return fresh
+
+
+def _build_post_trade_squad(
+    team_xi: list[dict],
+    team_bench: list[dict],
+    team_taxi: list[dict],
+    outgoing_ids: set[str],
+    incoming_players: list[dict],
+) -> tuple[list[dict], list[dict], list[dict]] | None:
+    """Apply outgoing removals and position-valid incoming placements across Starting XI, Bench, and Taxi Squad."""
+    xi_slots = copy.deepcopy(team_xi)
+    bench_slots = copy.deepcopy(team_bench)
+    taxi_slots = copy.deepcopy(team_taxi)
+
+    for bucket in (xi_slots, bench_slots, taxi_slots):
+        for slot in bucket:
+            if not isinstance(slot, dict) or not isinstance(slot.get("player"), dict):
+                continue
+            if str(slot["player"].get("id")) in outgoing_ids:
+                slot["player"] = None
+                slot["round"] = None
+                slot["pick_label"] = None
+                slot["overall_pick"] = None
+                slot["acquired_via"] = None
+
+    def _promote_reserve_to_open_xi() -> bool:
+        for xi_slot in xi_slots:
+            if not isinstance(xi_slot, dict) or xi_slot.get("player") is not None:
+                continue
+            needed_pos = xi_slot.get("pos_code")
+            for res_bucket in (bench_slots, taxi_slots):
+                for res_slot in res_bucket:
+                    res_pl = res_slot.get("player") if isinstance(res_slot, dict) else None
+                    if not isinstance(res_pl, dict):
+                        continue
+                    _, res_pos = _normalize_pos_pair(res_pl.get("pos_code") or res_pl.get("position"))
+                    if res_pos == needed_pos:
+                        xi_slot["player"] = res_pl
+                        xi_slot["round"] = res_slot.get("round")
+                        xi_slot["pick_label"] = res_slot.get("pick_label")
+                        xi_slot["overall_pick"] = res_slot.get("overall_pick")
+                        xi_slot["acquired_via"] = res_slot.get("acquired_via")
+                        res_slot["player"] = None
+                        res_slot["round"] = None
+                        res_slot["pick_label"] = None
+                        res_slot["overall_pick"] = None
+                        res_slot["acquired_via"] = None
+                        return True
+        return False
+
+    for raw_pl in incoming_players:
+        pl_copy = copy.deepcopy(raw_pl)
+        pos_full, pos_code = _normalize_pos_pair(pl_copy.get("pos_code") or pl_copy.get("position"))
+        pl_copy["pos_code"] = pos_code
+        pl_copy["position"] = pl_copy.get("position") or pos_full
+        c_val = int(pl_copy.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+        pl_copy["contract_value"] = c_val
+        pl_copy["contract_label"] = pl_copy.get("contract_label") or format_contract_value(c_val)
+
+        target_slot = next(
+            (s for s in xi_slots if isinstance(s, dict) and s.get("pos_code") == pos_code and s.get("player") is None),
+            None,
+        )
+        if target_slot is None:
+            target_slot = next((s for s in bench_slots if isinstance(s, dict) and s.get("player") is None), None)
+        if target_slot is None:
+            target_slot = next((s for s in taxi_slots if isinstance(s, dict) and s.get("player") is None), None)
+        if target_slot is None and _promote_reserve_to_open_xi():
+            target_slot = (
+                next((s for s in bench_slots if isinstance(s, dict) and s.get("player") is None), None)
+                or next((s for s in taxi_slots if isinstance(s, dict) and s.get("player") is None), None)
+            )
+        if target_slot is None:
+            return None
+
+        target_slot["player"] = pl_copy
+        target_slot["round"] = None
+        target_slot["pick_label"] = "Traded"
+        target_slot["overall_pick"] = None
+        target_slot["acquired_via"] = "trade"
+
+    while _promote_reserve_to_open_xi():
+        pass
+
+    return xi_slots, bench_slots, taxi_slots
+
+
+def finalize_team_trade(
+    league_code: str,
+    user,
+    partner_team_id: str,
+    left_player_ids: list,
+    right_player_ids: list,
+) -> tuple[dict | None, str | None]:
+    """Validate and execute a two-team player exchange between the user's club and a league club."""
+    user_leagues = get_user_leagues(user)
+    requested_code = str(league_code or "").strip()
+    active_league = next(
+        (lg for lg in user_leagues if str(lg.get("code") or "") == requested_code),
+        None,
+    )
+    if not isinstance(active_league, dict):
+        active_league = resolve_user_active_league(user)[0]
+    if not isinstance(active_league, dict):
+        return None, "Please select an active league before finalizing a trade."
+
+    draft_state = active_league.get("draft_state")
+    if not isinstance(draft_state, dict) or not isinstance(draft_state.get("rosters"), dict):
+        return None, "Complete picks in the Draft Room before finalizing a trade."
+
+    left_team_id = "user"
+    right_team_id = str(partner_team_id or "").strip()
+    if not right_team_id or right_team_id == left_team_id:
+        return None, "Select a valid trade partner."
+
+    league_team_ids = {
+        str(tm.get("id"))
+        for tm in (active_league.get("teams") or [])
+        if isinstance(tm, dict) and tm.get("id") is not None
+    }
+    if right_team_id not in league_team_ids:
+        return None, "That trade partner is not in the active league."
+
+    rosters = draft_state.setdefault("rosters", {})
+    bench_rosters = draft_state.setdefault("bench_rosters", {})
+    taxi_rosters = draft_state.setdefault("taxi_rosters", {})
+
+    left_xi = _ensure_reserve_slots(rosters, left_team_id, ROSTER_SLOTS_TEMPLATE)
+    left_bench = _ensure_reserve_slots(bench_rosters, left_team_id, BENCH_SLOTS_TEMPLATE)
+    left_taxi = _ensure_reserve_slots(taxi_rosters, left_team_id, TAXI_SLOTS_TEMPLATE)
+
+    right_xi = _ensure_reserve_slots(rosters, right_team_id, ROSTER_SLOTS_TEMPLATE)
+    right_bench = _ensure_reserve_slots(bench_rosters, right_team_id, BENCH_SLOTS_TEMPLATE)
+    right_taxi = _ensure_reserve_slots(taxi_rosters, right_team_id, TAXI_SLOTS_TEMPLATE)
+
+    left_entries = [*left_xi, *left_bench, *left_taxi]
+    right_entries = [*right_xi, *right_bench, *right_taxi]
+
+    def find_selected_players(entries: list[dict], raw_ids: list) -> list[dict]:
+        selected_players: list[dict] = []
+        seen_ids: set[str] = set()
+        for raw_id in raw_ids:
+            pid = str(raw_id)
+            if not pid or pid in seen_ids:
+                return []
+            match = next(
+                (
+                    entry for entry in entries
+                    if isinstance(entry, dict)
+                    and isinstance(entry.get("player"), dict)
+                    and str(entry["player"].get("id")) == pid
+                ),
+                None,
+            )
+            if not match:
+                return []
+            seen_ids.add(pid)
+            selected_players.append(copy.deepcopy(match["player"]))
+        return selected_players
+
+    left_outgoing = find_selected_players(left_entries, left_player_ids)
+    right_outgoing = find_selected_players(right_entries, right_player_ids)
+    if not left_outgoing or not right_outgoing:
+        return None, "Select at least one signed player from each team."
+
+    team_budget = normalize_team_budget(active_league.get("team_budget"))
+    left_team_obj = next(
+        (
+            tm for tm in (active_league.get("teams") or [])
+            if isinstance(tm, dict) and str(tm.get("id")) == left_team_id
+        ),
+        None,
+    )
+    right_team_obj = next(
+        (
+            tm for tm in (active_league.get("teams") or [])
+            if isinstance(tm, dict) and str(tm.get("id")) == right_team_id
+        ),
+        None,
+    )
+    user_team_name = str(
+        (left_team_obj.get("name") if left_team_obj else None)
+        or active_league.get("user_team_name")
+        or "Your team"
+    )
+    partner_name = str(
+        (right_team_obj.get("name") if right_team_obj else None)
+        or "Trade partner"
+    )
+
+    left_team_budget = normalize_team_budget(left_team_obj.get("max_budget")) if left_team_obj else team_budget
+    right_team_budget = normalize_team_budget(right_team_obj.get("max_budget")) if right_team_obj else team_budget
+    left_spent = calculate_squad_spent_budget(draft_state, left_team_id)
+    right_spent = calculate_squad_spent_budget(draft_state, right_team_id)
+
+    left_outgoing_value = sum(int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) for pl in left_outgoing)
+    left_incoming_value = sum(int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) for pl in right_outgoing)
+    right_outgoing_value = sum(int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) for pl in right_outgoing)
+    right_incoming_value = sum(int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) for pl in left_outgoing)
+
+    left_resulting_spent = max(0, left_spent - left_outgoing_value + left_incoming_value)
+    right_resulting_spent = max(0, right_spent - right_outgoing_value + right_incoming_value)
+    if left_resulting_spent > left_team_budget:
+        return None, f"Trade rejected: {user_team_name} would exceed its {format_budget_millions(left_team_budget)} budget."
+    if right_resulting_spent > right_team_budget:
+        return None, f"Trade rejected: {partner_name} would exceed its {format_budget_millions(right_team_budget)} budget."
+
+    from services.football_api import refresh_player_profiles_by_id
+
+    refreshed_profiles, failed_refresh_ids = refresh_player_profiles_by_id(
+        [
+            player.get("id")
+            for player in left_outgoing + right_outgoing
+            if not player.get("is_synthetic")
+        ]
+    )
+    preserved_keys = {"contract_value", "contract_label", "proj_pts", "role", "league_id", "league_name", "league_label", "pos_code", "position"}
+    for player in left_outgoing + right_outgoing:
+        try:
+            player_id = int(player.get("id"))
+        except (TypeError, ValueError):
+            continue
+        refreshed_profile = refreshed_profiles.get(player_id)
+        if isinstance(refreshed_profile, dict):
+            for key, val in refreshed_profile.items():
+                if val is None or val == "":
+                    continue
+                if key in preserved_keys and player.get(key):
+                    continue
+                player[key] = val
+
+    left_outgoing_ids = {str(pl.get("id")) for pl in left_outgoing}
+    right_outgoing_ids = {str(pl.get("id")) for pl in right_outgoing}
+
+    updated_left_squad = _build_post_trade_squad(left_xi, left_bench, left_taxi, left_outgoing_ids, right_outgoing)
+    if updated_left_squad is None:
+        return None, f"Trade rejected: {user_team_name} would not have enough open squad slots for those positions."
+
+    updated_right_squad = _build_post_trade_squad(right_xi, right_bench, right_taxi, right_outgoing_ids, left_outgoing)
+    if updated_right_squad is None:
+        return None, f"Trade rejected: {partner_name} would not have enough open squad slots for those positions."
+
+    rosters[left_team_id], bench_rosters[left_team_id], taxi_rosters[left_team_id] = updated_left_squad
+    rosters[right_team_id], bench_rosters[right_team_id], taxi_rosters[right_team_id] = updated_right_squad
+
+    weekly_locks = draft_state.get("weekly_locks")
+    if isinstance(weekly_locks, dict):
+        for wk_locks in weekly_locks.values():
+            if not isinstance(wk_locks, dict):
+                continue
+            left_locks = wk_locks.get(left_team_id)
+            if isinstance(left_locks, dict):
+                for pid_str in left_outgoing_ids:
+                    left_locks.pop(pid_str, None)
+            right_locks = wk_locks.get(right_team_id)
+            if isinstance(right_locks, dict):
+                for pid_str in right_outgoing_ids:
+                    right_locks.pop(pid_str, None)
+
+    trades_log = draft_state.setdefault("trades", [])
+    trades_log.append({
+        "partner_team_id": right_team_id,
+        "partner_team_name": partner_name,
+        "sent_players": [copy.deepcopy(pl) for pl in left_outgoing],
+        "received_players": [copy.deepcopy(pl) for pl in right_outgoing],
+    })
+
+    max_budget = team_budget
+    chosen_leagues = normalize_chosen_leagues(
+        active_league.get("leagues")
+        or draft_state.get("chosen_leagues")
+        or FALLBACK_FIRST_DIVISION_LEAGUES[:1]
+    )
+    synced_teams = sync_teams_chosen_leagues(
+        active_league.get("teams") or [],
+        chosen_leagues,
+        team_budget=max_budget,
+        rosters=rosters,
+        draft_state=draft_state,
+    )
+    if isinstance(draft_state.get("round_1_order"), list):
+        draft_state["round_1_order"] = sync_teams_chosen_leagues(
+            draft_state["round_1_order"],
+            chosen_leagues,
+            team_budget=max_budget,
+            rosters=rosters,
+            draft_state=draft_state,
+        )
+
+    league_code = str(active_league.get("code") or requested_code)
+    state_snapshot = copy.deepcopy(draft_state)
+    dbl = (
+        League.query.filter_by(code=league_code, creator_id=user.id).first()
+        or (League.query.filter_by(id=active_league.get("id")).first() if active_league.get("id") else None)
+        or League.query.filter_by(code=league_code).first()
+    )
+    if dbl is not None:
+        dbl.draft_state = copy.deepcopy(state_snapshot)
+        dbl.teams = copy.deepcopy(synced_teams)
+        dbl.team_budget = max_budget
+        flag_modified(dbl, "draft_state")
+        flag_modified(dbl, "teams")
+        db.session.commit()
+
+    all_leagues = load_leagues()
+    target_json_entry = all_leagues.get(league_code) if isinstance(all_leagues.get(league_code), dict) else dict(active_league)
+    target_json_entry["draft_state"] = copy.deepcopy(state_snapshot)
+    target_json_entry["teams"] = copy.deepcopy(synced_teams)
+    target_json_entry["team_budget"] = max_budget
+    all_leagues[league_code] = target_json_entry
+    save_leagues(all_leagues)
+
+    active_league["draft_state"] = draft_state
+    active_league["teams"] = synced_teams
+    updated_summary = build_user_team_view(active_league)
+    updated_trade_teams = build_trade_teams_payload(active_league)
+
+    incoming_names = ", ".join(str(pl.get("name") or "Player") for pl in right_outgoing)
+    outgoing_names = ", ".join(str(pl.get("name") or "Player") for pl in left_outgoing)
+    message = f"Trade finalized with {partner_name}! Acquired {incoming_names} in exchange for {outgoing_names}."
+
+    return {
+        "team_registered": True,
+        "league_code": league_code,
+        "message": message,
+        "player_refresh_failed_ids": failed_refresh_ids,
+        "team_summary": updated_summary,
+        "trade_teams": updated_trade_teams,
+        "left_team": updated_trade_teams,
+    }, None
 
 
 def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tuple[dict | None, str | None]:
@@ -1066,5 +1479,3 @@ def migrate_all_stored_leagues_contracts() -> int:
     if json_changed:
         save_leagues(all_leagues)
     return migrated_count
-
-

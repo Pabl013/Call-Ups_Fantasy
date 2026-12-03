@@ -42,7 +42,9 @@ from services.football_api import (
 )
 from services.league_service import (
     build_league_teams,
+    build_trade_teams_payload,
     build_user_team_view,
+    finalize_team_trade,
     format_budget_millions,
     generate_league_code,
     get_user_leagues,
@@ -566,14 +568,54 @@ def api_draft_reset():
 def trade():
     active_league, user_leagues = resolve_user_active_league(current_user)
     team_summary = build_user_team_view(active_league)
+    trade_teams = build_trade_teams_payload(active_league)
+    user_team = next((tm for tm in trade_teams if tm.get("is_user")), None)
 
     return render_template(
         "trade.html",
         user_leagues=user_leagues,
         user_league=active_league,
         team_summary=team_summary,
+        trade_teams=trade_teams,
+        user_team=user_team,
         active_tab="trade",
     )
+
+
+@auth_required()
+def api_finalize_trade():
+    active_league, _ = resolve_user_active_league(current_user)
+    payload = request.get_json(silent=True) or {}
+    requested_code = str(payload.get("league_code") or (active_league.get("code") if active_league else "")).strip()
+    if not requested_code:
+        return jsonify({"error": "Please select an active league first."}), 400
+
+    partner_team_id = str(payload.get("partner_team_id") or "").strip()
+    left_player_ids = payload.get("left_player_ids")
+    right_player_ids = payload.get("right_player_ids")
+    if not isinstance(left_player_ids, list) or not isinstance(right_player_ids, list):
+        return jsonify({"error": "Invalid trade player selection."}), 400
+
+    result, err_msg = finalize_team_trade(
+        requested_code,
+        current_user,
+        partner_team_id,
+        left_player_ids,
+        right_player_ids,
+    )
+    if err_msg:
+        refreshed_league, _ = resolve_user_active_league(current_user)
+        return jsonify({
+            "error": err_msg,
+            "trade_teams": build_trade_teams_payload(refreshed_league),
+        }), 400
+
+    finalized_code = str(result.get("league_code") or requested_code)
+    session["active_league_code"] = finalized_code
+    session.pop("league_config", None)
+    flash(result.get("message") or "Trade finalized! Your updated squad is ready.", "info")
+    result["redirect_url"] = url_for("team_page")
+    return jsonify(result)
 
 
 def page_not_found(error):
@@ -598,6 +640,7 @@ def register_routes(app: Flask) -> None:
     app.add_url_rule("/api/players/search", view_func=api_player_search)
     app.add_url_rule("/api/players/recruit", view_func=api_recruit_player, methods=["POST"])
     app.add_url_rule("/trade", view_func=trade)
+    app.add_url_rule("/api/trade/finalize", view_func=api_finalize_trade, methods=["POST"])
 
     # League Management
     app.add_url_rule("/leagues", view_func=leagues_page)

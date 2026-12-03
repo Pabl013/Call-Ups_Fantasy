@@ -15,9 +15,13 @@ from constants import (
 )
 from services.cache_service import cache_load, cache_save, get_cached, set_cached
 from services.contract_service import (
+    CONTRACT_VALUATION_VERSION,
     evaluate_and_cache_pool_contracts,
+    fetch_player_statistics_by_id_cached,
     format_contract_value,
+    get_current_season,
     make_league_pool_key,
+    player_stats_cache_key,
     resolve_players_batch_contracts,
     select_primary_statistics_entry,
 )
@@ -116,7 +120,8 @@ def _ensure_league_bounds_initialized(chosen_league_ids: list[str] | None) -> No
     if not chosen_league_ids:
         return
     league_set_key = make_league_pool_key(chosen_league_ids)
-    if get_cached(f"contract_pool_bounds_v1:{league_set_key}") is None:
+    bounds_key = f"contract_pool_bounds_v{CONTRACT_VALUATION_VERSION}:{get_current_season()}:{league_set_key}"
+    if get_cached(bounds_key) is None:
         league_objs = [{"id": str(lid)} for lid in chosen_league_ids if str(lid).strip()]
         if league_objs:
             get_draft_pool_for_chosen_leagues(league_objs)
@@ -131,7 +136,8 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
 
     parts = cleanName.split()
     api_search_term = parts[-1]
-    cache_key = f"player_profiles:{api_search_term.lower()}"
+    season = get_current_season()
+    cache_key = f"player_profiles_v2:{season}:{api_search_term.lower()}"
 
     # Check the permanent cache first
     results = get_cached(cache_key)
@@ -221,7 +227,8 @@ def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
     _ensure_league_bounds_initialized(chosen_league_ids)
 
     target_id = int(clean_id)
-    cache_key = f"id:{target_id}"
+    season = get_current_season()
+    cache_key = f"player_profile_v2:{season}:{target_id}"
 
     # Check direct ID cache entry first
     cached_player = get_cached(cache_key)
@@ -231,12 +238,12 @@ def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
         norm = _normalize_player_pos_fields(cached_player)
         return resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
 
-    # Check existing player_profiles search cache to avoid unnecessary API calls
+    # Check this season's profile-search cache to avoid unnecessary API calls
     cache = cache_load()
     for key, value in cache.items():
-        if key.startswith("player_profiles:") and isinstance(value, list):
+        if key.startswith(f"player_profiles_v2:{season}:") and isinstance(value, list):
             for player in value:
-                if isinstance(player, dict) and player.get("id") == target_id:
+                if isinstance(player, dict) and str(player.get("id")) == str(target_id):
                     norm = _normalize_player_pos_fields(player)
                     enriched = resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
                     set_cached(cache_key, enriched)
@@ -269,6 +276,73 @@ def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
     player_info = resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
     set_cached(cache_key, player_info)
     return player_info
+
+
+def refresh_player_profiles_by_id(player_ids: list[int | str]) -> tuple[dict[int, dict], list[int]]:
+    """Re-fetch current player profiles by API ID (falling back to cached profiles) and refresh season search caches."""
+    season = get_current_season()
+    refreshed: dict[int, dict] = {}
+    failed_ids: list[int] = []
+    attempted_ids: set[int] = set()
+    cache = cache_load()
+
+    for raw_id in player_ids:
+        try:
+            player_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if player_id <= 0 or player_id >= 1_000_000 or player_id in attempted_ids:
+            continue
+        attempted_ids.add(player_id)
+
+        cached_entry = cache.get(f"player_profile_v2:{season}:{player_id}")
+        if isinstance(cached_entry, dict) and cached_entry.get("id"):
+            refreshed[player_id] = _normalize_player_pos_fields(cached_entry)
+            continue
+
+        try:
+            response = requests.get(
+                f"{BASE_URL}/players/profiles",
+                headers=HEADERS,
+                params={"player": player_id},
+                timeout=4,
+            )
+            response.raise_for_status()
+            entries = response.json().get("response", [])
+        except requests.RequestException:
+            failed_ids.append(player_id)
+            continue
+
+        if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
+            failed_ids.append(player_id)
+            continue
+
+        player = entries[0].get("player") or {}
+        profile = _normalize_player_pos_fields({
+            "id": player.get("id"),
+            "name": player.get("name"),
+            "firstname": player.get("firstname"),
+            "lastname": player.get("lastname"),
+            "nationality": player.get("nationality"),
+            "age": player.get("age"),
+            "position": player.get("position"),
+            "photo": player.get("photo"),
+        })
+        if not profile.get("id"):
+            failed_ids.append(player_id)
+            continue
+
+        refreshed[player_id] = profile
+        cache[f"player_profile_v2:{season}:{player_id}"] = profile
+        for key, value in cache.items():
+            if key.startswith(f"player_profiles_v2:{season}:") and isinstance(value, list):
+                for index, cached_player in enumerate(value):
+                    if isinstance(cached_player, dict) and str(cached_player.get("id")) == str(player_id):
+                        value[index] = {**cached_player, **profile}
+        cache_save(cache)
+        fetch_player_statistics_by_id_cached(player_id, force_refresh=False)
+
+    return refreshed, failed_ids
 
 
 def normalize_position(raw_pos: str | None) -> tuple[str, str]:
@@ -437,7 +511,8 @@ def _extract_api_player_seed(entry: dict, league_obj: dict) -> dict | None:
 def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
     """Fetch and cache draftable players (with `/players` & `/players/topscorers` statistics) for a single chosen league."""
     lid = str(league_obj.get("id") or "39").strip()
-    cache_key = f"league_draft_pool_v2:{lid}"
+    season = get_current_season()
+    cache_key = f"league_draft_pool_v3:{season}:{lid}"
     cached = get_cached(cache_key)
     if isinstance(cached, list) and cached:
         return ensure_balanced_league_pool(league_obj, cached, min_scale=min_scale)
@@ -445,57 +520,48 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
     api_by_id: dict[int, dict] = {}
     stats_to_cache: dict[str, dict] = {}
     hit_rate_limit = False
+    season_unavailable = False
 
-    for season in (2024, 2023, 2022):
-        season_entries: list[dict] = []
-        try_next_season = False
+    season_entries: list[dict] = []
 
-        for endpoint in ("/players/topscorers", "/players"):
-            try:
-                resp = requests.get(
-                    f"{BASE_URL}{endpoint}",
-                    headers=HEADERS,
-                    params={"league": lid, "season": season},
-                    timeout=6,
-                )
-                resp.raise_for_status()
-                payload = resp.json()
-            except requests.RequestException:
+    for endpoint in ("/players/topscorers", "/players"):
+        try:
+            resp = requests.get(
+                f"{BASE_URL}{endpoint}",
+                headers=HEADERS,
+                params={"league": lid, "season": season},
+                timeout=6,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except requests.RequestException:
+            hit_rate_limit = True
+            break
+
+        errors = payload.get("errors")
+        if errors:
+            err_str = str(errors).lower()
+            if "ratelimit" in err_str or "too many requests" in err_str or "limit" in err_str:
                 hit_rate_limit = True
-                break
-
-            errors = payload.get("errors")
-            if errors:
-                err_str = str(errors).lower()
-                if "ratelimit" in err_str or "too many requests" in err_str or "limit" in err_str:
-                    hit_rate_limit = True
-                    break
-                if "plan" in err_str or "season" in err_str:
-                    try_next_season = True
-                    break
-                break
-
-            resp_list = payload.get("response") or []
-            if isinstance(resp_list, list):
-                season_entries.extend(resp_list)
-
-        if season_entries:
-            for entry in season_entries:
-                if not isinstance(entry, dict):
-                    continue
-                parsed = _extract_api_player_seed(entry, league_obj)
-                if parsed and parsed["id"] not in api_by_id:
-                    api_by_id[int(parsed["id"])] = parsed
-                    if parsed.get("statistics"):
-                        stats_to_cache[f"player_stats_v1:{parsed['id']}"] = {
-                            "season": season,
-                            "statistics": parsed["statistics"],
-                        }
+            if "plan" in err_str or "season" in err_str:
+                season_unavailable = True
             break
-        if hit_rate_limit:
-            break
-        if try_next_season:
+
+        resp_list = payload.get("response") or []
+        if isinstance(resp_list, list):
+            season_entries.extend(resp_list)
+
+    for entry in season_entries:
+        if not isinstance(entry, dict):
             continue
+        parsed = _extract_api_player_seed(entry, league_obj)
+        if parsed and parsed["id"] not in api_by_id:
+            api_by_id[int(parsed["id"])] = parsed
+            if parsed.get("statistics"):
+                stats_to_cache[player_stats_cache_key(parsed["id"], season)] = {
+                    "season": season,
+                    "statistics": parsed["statistics"],
+                }
 
     curated = CURATED_LEAGUE_PLAYERS.get(lid, [])
     merged_seed: list[dict] = []
@@ -521,11 +587,11 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
     balanced = ensure_balanced_league_pool(league_obj, merged_seed, min_scale=min_scale)
 
     # Persist per-player statistics and the league seed pool (skip permanent pool cache if rate-limited mid-fetch)
-    if stats_to_cache or not hit_rate_limit:
+    if stats_to_cache or (not hit_rate_limit and not season_unavailable):
         cache = cache_load()
         cache.update(stats_to_cache)
-        if not hit_rate_limit:
-            # Store compact seed entries in cache (statistics live in `player_stats_v1:<id>`)
+        if not hit_rate_limit and not season_unavailable:
+            # Store compact seed entries in cache; statistics use season-scoped keys.
             compact_pool = [{k: v for k, v in item.items() if k != "statistics"} for item in balanced]
             cache[cache_key] = compact_pool
         cache_save(cache)
@@ -934,7 +1000,7 @@ def _fetch_league_weekly_fixtures_cached(
     if skip_network:
         return "skipped", [], True
 
-    season_candidates = [week_start.year, week_start.year - 1]
+    season_candidates = [week_start.year]
     for season in season_candidates:
         try:
             resp = requests.get(
@@ -1889,5 +1955,3 @@ def lock_user_player_match(
         "locked": locked_record,
         "weekly_state": weekly_state,
     }, None
-
-

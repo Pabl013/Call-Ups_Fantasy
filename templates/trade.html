@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Make a Trade — Call-Ups Fantasy</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/trade.css') }}">
+</head>
+<body>
+
+    <!-- imports the navigation bar -->
+    {% include '_navbar.html' %}
+
+    <div class="dashboard-wrapper">
+        <div class="container container-sm">
+            <!-- Flash messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="auth-alert {% if category == 'error' or category == 'danger' %}auth-alert-danger{% else %}auth-alert-info{% endif %}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            {% if user_league %}
+                <!-- Trade Hero Header -->
+                <div class="dashboard-hero text-center" style="margin-bottom: 2.25rem;">
+                    <span class="eyebrow-pill">
+                        Trade Center &bull; {{ user_league.name or ('League #' ~ user_league.code) }} (#{{ user_league.code }})
+                    </span>
+                    <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
+                        Make a Trade.
+                    </h1>
+                    <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1.5rem; font-size: 1.12rem;">
+                        Select a club in <strong>{{ user_league.name or ('League #' ~ user_league.code) }}</strong> to unlock both tiles and choose a player from each team.
+                    </p>
+
+                    {% if user_leagues|length > 1 %}
+                        <div class="inline-league-switcher">
+                            <span class="switcher-caption">Open League:</span>
+                            {% for lg_item in user_leagues %}
+                                <form action="{{ url_for('select_league', league_code=lg_item.code) }}" method="POST" style="display: inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="next" value="trade">
+                                    <button
+                                        type="submit"
+                                        class="switch-league-chip {% if lg_item.code == user_league.code %}active{% endif %}"
+                                    >
+                                        {{ lg_item.name or ('League #' ~ lg_item.code) }} (#{{ lg_item.code }})
+                                    </button>
+                                </form>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Trade Platform -->
+                <section id="tradePlatformCard" class="bento-card trade-platform-card">
+                    <div class="trade-platform-glow"></div>
+
+                    <div class="trade-platform-grid">
+                        <!-- Left of dotted line: User's team & player tile -->
+                        <div class="trade-side">
+                            <div class="trade-side-header">
+                                <span class="trade-side-label">Your Team</span>
+                                <div id="leftBudgetMeter" class="trade-budget-meter" role="status" aria-label="Your team budget">
+                                    <div class="trade-budget-summary">
+                                        <span class="trade-budget-used">$0.0M used</span>
+                                        <span class="trade-budget-delta">No trade change</span>
+                                    </div>
+                                    <div class="trade-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                        <span class="trade-budget-fill" style="width: 0%"></span>
+                                    </div>
+                                    <span class="trade-budget-remaining">$0.0M remaining</span>
+                                </div>
+                                <div class="trade-team-static-box">
+                                    <span class="trade-team-static-name">
+                                        {{ user_team.name if user_team else (user_league.user_team_name or (current_user.username ~ ' FC')) }}
+                                    </span>
+                                    <span class="trade-you-pill">YOU</span>
+                                </div>
+                            </div>
+
+                            <ul id="leftTradeTileList" class="trade-slot-list">
+                                <li id="leftTradeTile" class="squad-player-tile squad-open-slot" aria-disabled="true">
+                                    <div class="squad-open-avatar">+</div>
+                                    <span class="squad-open-text">Select a team first</span>
+                                    <span class="trade-slot-subtext">Choose a trade partner to unlock tiles</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Middle dotted line with perpendicular two-way arrowed sign -->
+                        <div class="trade-divider" aria-hidden="true">
+                            <div class="trade-arrow-sign" title="Two-Way Trade">
+                                <svg class="trade-arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" d="M3 12h18M7.5 7.5L3 12l4.5 4.5M16.5 7.5L21 12l-4.5 4.5"></path>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Right of dotted line: League teams dropdown & player tile -->
+                        <div class="trade-side">
+                            <div class="trade-side-header">
+                                <label for="tradeTeamSelect" class="trade-side-label">League Team</label>
+                                <div id="rightBudgetMeter" class="trade-budget-meter" role="status" aria-label="League team budget">
+                                    <div class="trade-budget-summary">
+                                        <span class="trade-budget-used">$0.0M used</span>
+                                        <span class="trade-budget-delta">Select a team</span>
+                                    </div>
+                                    <div class="trade-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                        <span class="trade-budget-fill" style="width: 0%"></span>
+                                    </div>
+                                    <span class="trade-budget-remaining">$0.0M remaining</span>
+                                </div>
+                                <div class="trade-select-wrap">
+                                    <select id="tradeTeamSelect" class="trade-team-select">
+                                        <option value="">Select a team in {{ user_league.name or ('League #' ~ user_league.code) }}...</option>
+                                        {% for tm in trade_teams %}
+                                            {% if tm.is_user %}
+                                                <option value="{{ tm.id }}" disabled>{{ tm.name }} (Your Team)</option>
+                                            {% else %}
+                                                <option value="{{ tm.id }}">{{ tm.name }}</option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <svg class="trade-select-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </div>
+                            </div>
+
+                            <ul id="rightTradeTileList" class="trade-slot-list">
+                                <li id="rightTradeTile" class="squad-player-tile squad-open-slot" aria-disabled="true">
+                                    <div class="squad-open-avatar">+</div>
+                                    <span class="squad-open-text">Select a team above</span>
+                                    <span class="trade-slot-subtext">Choose a trade partner to unlock tiles</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="trade-finalize-row">
+                        <p id="tradeFinalizeStatus" class="trade-finalize-status" role="status" aria-live="polite"></p>
+                        <button id="finalizeTradeBtn" type="button" class="trade-finalize-btn" data-league-code="{{ user_league.code }}" data-team-url="{{ url_for('team_page') }}" disabled>
+                            Finalize Trade
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Player Picker Modal -->
+                <div
+                    id="tradePlayerModal"
+                    class="trade-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-hidden="true"
+                    aria-labelledby="tradeModalTitle"
+                >
+                    <div class="trade-modal-dialog">
+                        <div class="trade-modal-header">
+                            <div>
+                                <span id="tradeModalTeamTag" class="card-tag tag-blue" style="margin-bottom: 0;">Trade Partner</span>
+                                <h3 id="tradeModalTitle" class="trade-modal-title">Select Player</h3>
+                            </div>
+                            <button type="button" id="tradeModalCloseBtn" class="trade-modal-close" aria-label="Close modal">&times;</button>
+                        </div>
+
+                        <div class="trade-modal-controls">
+                            <input
+                                type="search"
+                                id="tradeModalSearch"
+                                class="trade-modal-search"
+                                placeholder="Filter players by name, club, or league..."
+                                autocomplete="off"
+                            >
+                            <div class="position-filters" id="tradeModalPosFilters" role="tablist">
+                                <button type="button" class="filter-pill active" data-pos="ALL">All</button>
+                                <button type="button" class="filter-pill" data-pos="ATT">ATT</button>
+                                <button type="button" class="filter-pill" data-pos="MID">MID</button>
+                                <button type="button" class="filter-pill" data-pos="DEF">DEF</button>
+                                <button type="button" class="filter-pill" data-pos="GK">GK</button>
+                            </div>
+                        </div>
+
+                        <ul id="tradeModalPlayerList" class="trade-modal-list"></ul>
+                    </div>
+                </div>
+
+                <script id="tradeTeamsPayload" type="application/json">{{ trade_teams | tojson }}</script>
+                <script src="{{ url_for('static', filename='js/trade.js') }}"></script>
+
+            {% else %}
+                <!-- User has no leagues yet -->
+                <div class="dashboard-hero text-center">
+                    <span class="eyebrow-pill">Trade Center</span>
+                    <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">Make a Trade.</h1>
+                    <p class="hero-subtitle" style="margin-inline: auto;">
+                        Create or open a league first to propose trades between clubs.
+                    </p>
+                </div>
+
+                <div class="bento-card text-center empty-scout-card">
+                    <h3>No Active League Open</h3>
+                    <p style="margin-inline: auto; max-width: 480px; margin-top: 0.5rem; margin-bottom: 1.75rem;">
+                        You aren't in any leagues yet. Create your first league and draft players to begin trading.
+                    </p>
+                    <a href="{{ url_for('new_league') }}" class="btn-ultra">
+                        + Create New League
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

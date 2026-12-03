@@ -1,0 +1,708 @@
+/* ==================================================
+   TRADE PLATFORM & PLAYER SELECTION MODAL
+================================================== */
+
+.trade-platform-card {
+    padding: 2rem 1.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 28px 56px -14px rgba(0, 0, 0, 0.5);
+    margin-bottom: 2.25rem;
+}
+
+@media (min-width: 768px) {
+    .trade-platform-card {
+        padding: 2.75rem 3rem;
+    }
+}
+
+.trade-platform-glow {
+    position: absolute;
+    top: -120px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 420px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(41, 151, 255, 0.18) 0%, transparent 72%);
+    pointer-events: none;
+}
+
+.trade-platform-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 1.75rem;
+}
+
+.trade-finalize-row {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.trade-finalize-status {
+    min-height: 1.2em;
+    margin: 0 auto 0 0;
+    font-size: 0.82rem;
+    color: var(--apple-muted);
+}
+
+.trade-finalize-status.is-error {
+    color: #ff6961;
+}
+
+.trade-finalize-status.is-success {
+    color: #5ef27e;
+}
+
+.trade-finalize-btn {
+    min-height: 44px;
+    padding: 0 1.25rem;
+    border: 1px solid rgba(48, 209, 88, 0.5);
+    border-radius: 9999px;
+    background: rgba(48, 209, 88, 0.16);
+    color: #5ef27e;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-apple);
+}
+
+.trade-finalize-btn:hover:not(:disabled) {
+    background: rgba(48, 209, 88, 0.24);
+    border-color: rgba(48, 209, 88, 0.72);
+    transform: translateY(-1px);
+}
+
+.trade-finalize-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+
+@media (min-width: 860px) {
+    .trade-platform-grid {
+        gap: 2.5rem;
+    }
+}
+
+/* Each half of the trade platform */
+.trade-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    min-width: 0;
+}
+
+.trade-side-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.trade-side-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--apple-muted);
+}
+
+.trade-budget-meter {
+    display: grid;
+    gap: 0.38rem;
+    min-width: 0;
+}
+
+.trade-budget-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.trade-budget-used,
+.trade-budget-remaining,
+.trade-budget-delta {
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.trade-budget-used {
+    color: #e5e5ea;
+}
+
+.trade-budget-remaining {
+    color: var(--apple-muted);
+    text-align: right;
+}
+
+.trade-budget-delta {
+    color: var(--apple-muted);
+    white-space: nowrap;
+}
+
+.trade-budget-delta.is-positive {
+    color: #5ef27e;
+}
+
+.trade-budget-delta.is-negative {
+    color: #ff6961;
+}
+
+.trade-budget-track {
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.trade-budget-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #2997ff, #70b8ff);
+    box-shadow: 0 0 12px rgba(41, 151, 255, 0.42);
+    transition: width 0.32s var(--ease-apple);
+}
+
+/* Static club box on the left matching the height of the dropdown on the right */
+.trade-team-static-box {
+    height: 48px;
+    padding: 0 1rem;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.trade-team-static-name {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.trade-you-pill {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: rgba(48, 209, 88, 0.16);
+    border: 1px solid rgba(48, 209, 88, 0.45);
+    color: #5ef27e;
+}
+
+/* League teams dropdown above the right tile */
+.trade-select-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.trade-team-select {
+    width: 100%;
+    height: 48px;
+    padding: 0 2.6rem 0 1rem;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 500;
+    appearance: none;
+    -webkit-appearance: none;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.25s var(--ease-apple), background 0.25s var(--ease-apple), box-shadow 0.25s var(--ease-apple);
+}
+
+.trade-team-select:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.trade-team-select:focus {
+    border-color: var(--apple-blue);
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 0 0 4px rgba(41, 151, 255, 0.22);
+}
+
+.trade-team-select option {
+    background: #1d1d1f;
+    color: #f5f5f7;
+    padding: 8px;
+}
+
+.trade-team-select option:disabled {
+    color: #6e6e73;
+}
+
+.trade-select-chevron {
+    position: absolute;
+    right: 0.95rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px;
+    height: 18px;
+    color: var(--apple-muted);
+    pointer-events: none;
+}
+
+/* Center dotted line & perpendicular two-way arrowed sign */
+.trade-divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+}
+
+.trade-divider::before,
+.trade-divider::after {
+    content: "";
+    flex: 1;
+    width: 0;
+    min-height: 64px;
+    border-left: 2.5px dotted rgba(255, 255, 255, 0.36);
+}
+
+.trade-arrow-sign {
+    width: 52px;
+    height: 52px;
+    margin: 0.65rem 0;
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(41, 151, 255, 0.2), rgba(29, 29, 31, 0.96));
+    border: 1.5px solid rgba(112, 184, 255, 0.45);
+    box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.45),
+        inset 0 1px 1px rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #70b8ff;
+    flex-shrink: 0;
+    transition: transform 0.3s var(--ease-apple), border-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
+}
+
+.trade-platform-card.is-ready .trade-arrow-sign {
+    border-color: rgba(41, 151, 255, 0.78);
+    color: #ffffff;
+    box-shadow:
+        0 12px 28px rgba(41, 151, 255, 0.28),
+        inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+
+.trade-arrow-icon {
+    width: 26px;
+    height: 26px;
+    transition: transform 0.3s var(--ease-apple);
+}
+
+/* Player slot list & tile states */
+.trade-slot-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+}
+
+.trade-slot-list .squad-player-tile {
+    flex: 0 0 auto;
+    min-height: 204px;
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot {
+    background: rgba(255, 255, 255, 0.015);
+    border: 1.5px dashed rgba(255, 255, 255, 0.16);
+    opacity: 0.58;
+    cursor: not-allowed;
+    user-select: none;
+    transition: all 0.28s var(--ease-apple);
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable {
+    opacity: 1;
+    cursor: pointer;
+    background: rgba(41, 151, 255, 0.04);
+    border-color: rgba(41, 151, 255, 0.45);
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable .squad-open-avatar {
+    border-color: rgba(112, 184, 255, 0.55);
+    color: #70b8ff;
+    background: rgba(41, 151, 255, 0.1);
+    transition: all 0.25s var(--ease-apple);
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable .squad-open-text {
+    color: #f5f5f7;
+    font-style: normal;
+    font-weight: 600;
+}
+
+.trade-slot-subtext {
+    font-size: 0.76rem;
+    color: var(--apple-muted);
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable:hover,
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable:focus-visible {
+    transform: translateY(-3px);
+    background: rgba(41, 151, 255, 0.1);
+    border-color: #2997ff;
+    box-shadow: 0 16px 34px -12px rgba(41, 151, 255, 0.4);
+    outline: none;
+}
+
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable:hover .squad-open-avatar,
+.trade-slot-list .squad-player-tile.squad-open-slot.is-clickable:focus-visible .squad-open-avatar {
+    transform: scale(1.08);
+    background: #2997ff;
+    border-color: #2997ff;
+    color: #ffffff;
+}
+
+/* Filled player tile inside trade platform */
+.trade-slot-list .squad-player-tile.has-selected-player {
+    cursor: pointer;
+    justify-content: space-between;
+    padding: 1.25rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.trade-slot-list .squad-player-tile.has-selected-player:hover,
+.trade-slot-list .squad-player-tile.has-selected-player:focus-visible {
+    border-color: rgba(112, 184, 255, 0.6);
+    background: rgba(255, 255, 255, 0.07);
+    outline: none;
+}
+
+.trade-tile-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.trade-clear-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #e5e5ea;
+    font-size: 1rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.trade-clear-btn:hover {
+    background: rgba(255, 69, 58, 0.28);
+    border-color: rgba(255, 69, 58, 0.6);
+    color: #ff8580;
+}
+
+.trade-tile-metrics {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    flex-wrap: wrap;
+}
+
+.trade-contract-pill {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #5ef27e;
+    background: rgba(48, 209, 88, 0.14);
+    border: 1px solid rgba(48, 209, 88, 0.35);
+    padding: 3px 10px;
+    border-radius: 9999px;
+}
+
+.trade-pts-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #70b8ff;
+}
+
+.trade-swap-hint {
+    font-size: 0.72rem;
+    color: var(--apple-muted);
+    width: 100%;
+    text-align: right;
+}
+
+/* Mobile stacking: horizontal dotted line + vertical perpendicular two-way arrow */
+@media (max-width: 640px) {
+    .trade-finalize-row {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .trade-finalize-status {
+        margin: 0;
+        text-align: center;
+    }
+
+    .trade-finalize-btn {
+        width: 100%;
+    }
+
+    .trade-platform-grid {
+        grid-template-columns: 1fr;
+        gap: 1.35rem;
+    }
+
+    .trade-divider {
+        flex-direction: row;
+        min-height: auto;
+        width: 100%;
+    }
+
+    .trade-divider::before,
+    .trade-divider::after {
+        width: auto;
+        height: 0;
+        min-height: 0;
+        border-left: none;
+        border-top: 2.5px dotted rgba(255, 255, 255, 0.36);
+    }
+
+    .trade-arrow-sign {
+        margin: 0 0.75rem;
+    }
+
+    .trade-arrow-icon {
+        transform: rotate(90deg);
+    }
+}
+
+/* ==================================================
+   PLAYER SELECTION MODAL
+================================================== */
+
+.trade-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background: rgba(8, 10, 18, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.trade-modal-backdrop.is-open {
+    display: flex;
+}
+
+.trade-modal-dialog {
+    width: 100%;
+    max-width: 580px;
+    max-height: 84vh;
+    background: #1d1d1f;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 28px;
+    box-shadow: 0 32px 64px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.trade-modal-header {
+    padding: 1.35rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.trade-modal-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin-top: 0.25rem;
+}
+
+.trade-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f5f5f7;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s ease;
+}
+
+.trade-modal-close:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.trade-modal-controls {
+    padding: 0.9rem 1.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.trade-modal-search {
+    width: 100%;
+    height: 40px;
+    padding: 0 0.95rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.88rem;
+    outline: none;
+}
+
+.trade-modal-search:focus {
+    border-color: var(--apple-blue);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.trade-modal-list {
+    list-style: none;
+    margin: 0;
+    padding: 1rem 1.5rem 1.35rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.trade-modal-player-btn {
+    width: 100%;
+    padding: 0.75rem 0.95rem;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.035);
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-apple);
+}
+
+.trade-modal-player-btn:hover,
+.trade-modal-player-btn:focus-visible {
+    background: rgba(41, 151, 255, 0.12);
+    border-color: rgba(41, 151, 255, 0.5);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.trade-modal-player-btn.is-current-pick {
+    background: rgba(48, 209, 88, 0.12);
+    border-color: rgba(48, 209, 88, 0.5);
+}
+
+.trade-modal-player-btn.is-already-added,
+.trade-modal-player-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.trade-modal-player-btn.is-already-added:hover {
+    background: rgba(255, 255, 255, 0.035);
+    border-color: rgba(255, 255, 255, 0.08);
+    transform: none;
+}
+
+.trade-modal-player-left {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+}
+
+.trade-modal-player-left .player-avatar-wrap {
+    width: 44px;
+    height: 44px;
+}
+
+.trade-modal-player-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.trade-modal-player-name {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.trade-modal-player-sub {
+    font-size: 0.76rem;
+    color: var(--apple-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.trade-modal-player-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.28rem;
+    flex-shrink: 0;
+}
+
+.trade-modal-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--apple-muted);
+    font-size: 0.9rem;
+}

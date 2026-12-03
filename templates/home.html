@@ -89,17 +89,6 @@
                                     {% endif %}
                                 </p>
                             </div>
-
-                            <div style="margin-top: 0.9rem;">
-                                <span class="mini-section-label">Eligible Leagues</span>
-                                <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
-                                    {% for lg in user_league.leagues %}
-                                        <span class="subtle-pill">
-                                            {{ lg.name }} ({{ lg.country }})
-                                        </span>
-                                    {% endfor %}
-                                </div>
-                            </div>
                         {% else %}
                             <h3>No Leagues Yet</h3>
                             <p style="margin-top: 0.5rem;">You haven't joined or created a league yet. Set up your AI bots and player pools to begin.</p>
