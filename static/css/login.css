@@ -94,6 +94,45 @@ button {
     color: #ffffff;
 }
 
+@media (max-width: 900px) {
+    .glass {
+        height: auto;
+        min-height: 56px;
+        padding: 8px 0;
+    }
+
+    .navbar .container {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+    }
+
+    .navbar .nav-logo {
+        font-size: 1.05rem;
+    }
+
+    .navbar .nav-links {
+        order: 3;
+        flex: 0 0 100%;
+        justify-content: space-between;
+        gap: 2px;
+    }
+
+    .navbar .nav-link {
+        padding: 6px 5px;
+        font-size: 0.72rem;
+    }
+
+    .navbar .container > .flex.items-center.gap-4 {
+        order: 2;
+        gap: 0.5rem;
+    }
+
+    .navbar .nav-logout-pill {
+        padding: 5px 9px;
+        font-size: 0.7rem;
+    }
+}
+
 .login-hero {
     margin-top: 3rem;
     margin-bottom: -1rem;
