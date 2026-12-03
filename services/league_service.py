@@ -1437,6 +1437,207 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "team_summary": updated_summary,
     }, None
 
+
+def manage_user_squad_player(
+    league_code: str,
+    user,
+    player_id: int,
+    target_action: str,
+    source_slot_name: str | None = None,
+) -> tuple[dict | None, str | None]:
+    """Move a signed player on the user's squad between Starting XI, Bench, and Taxi Squad, or release them."""
+    action_key = (target_action or "").strip().lower()
+    if action_key not in ("xi", "bench", "taxi", "release"):
+        return None, "Invalid squad action requested."
+
+    user_leagues = get_user_leagues(user)
+    requested_code = str(league_code or "").strip()
+    active_league = next(
+        (lg for lg in user_leagues if str(lg.get("code") or "") == requested_code),
+        None,
+    )
+    if not isinstance(active_league, dict):
+        active_league = resolve_user_active_league(user)[0]
+    if not isinstance(active_league, dict):
+        return None, "Please select an active league first."
+
+    draft_state = active_league.get("draft_state")
+    if not isinstance(draft_state, dict) or not isinstance(draft_state.get("rosters"), dict):
+        return None, "Your squad roster could not be loaded."
+
+    try:
+        target_pid = int(player_id)
+    except (TypeError, ValueError):
+        return None, "Invalid player ID."
+
+    rosters = draft_state.setdefault("rosters", {})
+    bench_rosters = draft_state.setdefault("bench_rosters", {})
+    taxi_rosters = draft_state.setdefault("taxi_rosters", {})
+
+    user_xi = _ensure_reserve_slots(rosters, "user", ROSTER_SLOTS_TEMPLATE)
+    user_bench = _ensure_reserve_slots(bench_rosters, "user", BENCH_SLOTS_TEMPLATE)
+    user_taxi = _ensure_reserve_slots(taxi_rosters, "user", TAXI_SLOTS_TEMPLATE)
+
+    current_bucket = None
+    source_slot = None
+    wanted_slot = (source_slot_name or "").strip()
+
+    for bucket_name, slot_list in (("xi", user_xi), ("bench", user_bench), ("taxi", user_taxi)):
+        for slot_entry in slot_list:
+            pl = slot_entry.get("player") if isinstance(slot_entry, dict) else None
+            if not isinstance(pl, dict) or pl.get("id") is None:
+                continue
+            if int(pl["id"]) == target_pid:
+                if not wanted_slot or str(slot_entry.get("slot") or "") == wanted_slot:
+                    current_bucket = bucket_name
+                    source_slot = slot_entry
+                    break
+        if source_slot is not None:
+            break
+
+    if source_slot is None:
+        for bucket_name, slot_list in (("xi", user_xi), ("bench", user_bench), ("taxi", user_taxi)):
+            for slot_entry in slot_list:
+                pl = slot_entry.get("player") if isinstance(slot_entry, dict) else None
+                if isinstance(pl, dict) and pl.get("id") is not None and int(pl["id"]) == target_pid:
+                    current_bucket = bucket_name
+                    source_slot = slot_entry
+                    break
+            if source_slot is not None:
+                break
+
+    if source_slot is None or current_bucket is None:
+        return None, "That player is not currently on your squad."
+
+    if action_key == current_bucket:
+        return None, "That player is already in that squad group."
+
+    player_copy = copy.deepcopy(source_slot["player"])
+    pos_full, pos_code = _normalize_pos_pair(
+        player_copy.get("pos_code")
+        or player_copy.get("position")
+        or (source_slot.get("pos_code") if current_bucket == "xi" else None)
+    )
+    player_copy["pos_code"] = pos_code
+    player_copy["position"] = player_copy.get("position") or pos_full
+    c_val = int(player_copy.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+    c_label = player_copy.get("contract_label") or format_contract_value(c_val)
+    player_copy["contract_value"] = c_val
+    player_copy["contract_label"] = c_label
+    player_name = str(player_copy.get("name") or "Player")
+
+    saved_meta = {
+        "round": source_slot.get("round"),
+        "pick_label": source_slot.get("pick_label"),
+        "overall_pick": source_slot.get("overall_pick"),
+        "acquired_via": source_slot.get("acquired_via"),
+    }
+
+    def _clear_slot(slot_dict: dict) -> None:
+        slot_dict["player"] = None
+        slot_dict["round"] = None
+        slot_dict["pick_label"] = None
+        slot_dict.pop("overall_pick", None)
+        slot_dict["acquired_via"] = None
+
+    if action_key == "release":
+        _clear_slot(source_slot)
+        message = f"Released {player_name} from your squad ({c_label} freed)."
+    else:
+        if action_key == "bench":
+            dest_slot = next((s for s in user_bench if isinstance(s, dict) and s.get("player") is None), None)
+            if dest_slot is None:
+                return None, f"Your Bench is full ({len(BENCH_SLOTS_TEMPLATE)}/{len(BENCH_SLOTS_TEMPLATE)} slots filled)."
+            dest_group_label = "Bench"
+        elif action_key == "taxi":
+            dest_slot = next((s for s in user_taxi if isinstance(s, dict) and s.get("player") is None), None)
+            if dest_slot is None:
+                return None, f"Your Taxi Squad is full ({len(TAXI_SLOTS_TEMPLATE)}/{len(TAXI_SLOTS_TEMPLATE)} slots filled)."
+            dest_group_label = "Taxi Squad"
+        else:
+            dest_slot = next(
+                (s for s in user_xi if isinstance(s, dict) and s.get("pos_code") == pos_code and s.get("player") is None),
+                None,
+            )
+            if dest_slot is None:
+                return None, f"All {pos_code} slots in your Starting XI are full."
+            dest_group_label = "Starting XI"
+
+        _clear_slot(source_slot)
+        dest_slot["player"] = player_copy
+        dest_slot["round"] = saved_meta["round"]
+        dest_slot["pick_label"] = saved_meta["pick_label"]
+        if saved_meta["overall_pick"] is not None:
+            dest_slot["overall_pick"] = saved_meta["overall_pick"]
+        dest_slot["acquired_via"] = saved_meta["acquired_via"]
+        message = f"Moved {player_name} to {dest_group_label} ({dest_slot.get('slot')})."
+
+    if current_bucket == "xi" or action_key == "release":
+        weekly_locks = draft_state.get("weekly_locks")
+        if isinstance(weekly_locks, dict):
+            for wk_locks in weekly_locks.values():
+                if isinstance(wk_locks, dict):
+                    user_locks = wk_locks.get("user")
+                    if isinstance(user_locks, dict):
+                        user_locks.pop(str(target_pid), None)
+
+    max_budget = normalize_team_budget(active_league.get("team_budget"))
+    chosen_leagues = normalize_chosen_leagues(
+        active_league.get("leagues")
+        or draft_state.get("chosen_leagues")
+        or FALLBACK_FIRST_DIVISION_LEAGUES[:1]
+    )
+    synced_teams = sync_teams_chosen_leagues(
+        active_league.get("teams") or [],
+        chosen_leagues,
+        team_budget=max_budget,
+        rosters=rosters,
+        draft_state=draft_state,
+    )
+    if isinstance(draft_state.get("round_1_order"), list):
+        draft_state["round_1_order"] = sync_teams_chosen_leagues(
+            draft_state["round_1_order"],
+            chosen_leagues,
+            team_budget=max_budget,
+            rosters=rosters,
+            draft_state=draft_state,
+        )
+
+    resolved_code = str(active_league.get("code") or requested_code)
+    state_snapshot = copy.deepcopy(draft_state)
+    dbl = (
+        League.query.filter_by(code=resolved_code, creator_id=user.id).first()
+        or (League.query.filter_by(id=active_league.get("id")).first() if active_league.get("id") else None)
+        or League.query.filter_by(code=resolved_code).first()
+    )
+    if dbl is not None:
+        dbl.draft_state = copy.deepcopy(state_snapshot)
+        dbl.teams = copy.deepcopy(synced_teams)
+        dbl.team_budget = max_budget
+        flag_modified(dbl, "draft_state")
+        flag_modified(dbl, "teams")
+        db.session.commit()
+
+    all_leagues = load_leagues()
+    target_json_entry = all_leagues.get(resolved_code) if isinstance(all_leagues.get(resolved_code), dict) else dict(active_league)
+    target_json_entry["draft_state"] = copy.deepcopy(state_snapshot)
+    target_json_entry["teams"] = copy.deepcopy(synced_teams)
+    target_json_entry["team_budget"] = max_budget
+    all_leagues[resolved_code] = target_json_entry
+    save_leagues(all_leagues)
+
+    active_league["draft_state"] = draft_state
+    active_league["teams"] = synced_teams
+    updated_summary = build_user_team_view(active_league)
+
+    return {
+        "ok": True,
+        "action": action_key,
+        "message": message,
+        "team_summary": updated_summary,
+    }, None
+
+
 def update_team_customization(league_code, user, new_name, new_color):
     # Validate customization values
     new_name = (new_name or "").strip()

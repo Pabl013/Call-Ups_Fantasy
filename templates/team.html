@@ -590,13 +590,14 @@
                 </section>
 
                 <!-- Full 19-Slot Squad Blueprint Sheet (Starting XI + Bench + Taxi Squad) -->
-                <section class="bento-card" style="padding: 2.25rem;">
+                <section id="squadBlueprintSection" class="bento-card" style="padding: 2.25rem;">
                     <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
                         <div>
                             <span class="card-tag tag-blue">Squad Blueprint</span>
                             <h3 style="font-size: 1.5rem; margin-bottom: 0.2rem;">Lineup, Bench &amp; Taxi Slots ({{ team_summary.signed_squad_count }}/{{ team_summary.total_squad_slots }})</h3>
                             <p style="font-size: 0.95rem;">11 Starting XI (3 ATT, 3 MID, 4 DEF, 1 GK), 5 Bench, and 3 Taxi Squad &bull; {{ team_summary.remaining_budget_label }} / {{ team_summary.max_budget_label }} Budget Remaining.</p>
                         </div>
+                        <span id="blueprintFeedbackBanner" class="lock-feedback-toast" style="display: none;" role="status" aria-live="polite"></span>
                     </div>
 
                     <div class="roster-sheet-wrap">
@@ -609,7 +610,6 @@
                                     <th>Contract</th>
                                     <th>Proj Pts</th>
                                     <th>Action</th>
-                                    <th>Trade</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -627,12 +627,21 @@
                                             <td style="font-weight: 700; color: #5ef27e;">{{ slot.player.contract_label or '$1.0M' }}</td>
                                             <td style="font-weight: 600; color: #5eb0ff;">{{ "%.1f"|format(slot.player.proj_pts or 0) }}</td>
                                             <td>
-                                                <span class="slot-status-filled">
-                                                    {% if slot.acquired_via == 'players_tab' %}Recruited{% else %}Drafted{% endif %}
-                                                </span>
+                                                <button
+                                                    type="button"
+                                                    class="slot-move-btn"
+                                                    data-move-player-id="{{ slot.player.id }}"
+                                                    data-move-player-name="{{ slot.player.name }}"
+                                                    data-move-player-pos="{{ slot.player.pos_code or slot.pos_code }}"
+                                                    data-move-player-contract="{{ slot.player.contract_label or '$1.0M' }}"
+                                                    data-move-current-slot="{{ slot.slot }}"
+                                                    data-move-current-bucket="{% if slot.pos_code == 'BENCH' %}bench{% elif slot.pos_code == 'TAXI' %}taxi{% else %}xi{% endif %}"
+                                                >
+                                                    Move
+                                                </button>
                                             </td>
                                         {% else %}
-                                            <td colspan="5" class="roster-empty-text">Open {{ slot.pos_code }} Slot &mdash; Unfilled</td>
+                                            <td colspan="4" class="roster-empty-text">Open {{ slot.pos_code }} Slot &mdash; Unfilled</td>
                                             <td>
                                                 {% if team_summary.draft_complete %}
                                                     <a href="{{ url_for('players_page') }}" class="slot-draft-link">Recruit in Players &rarr;</a>
@@ -649,6 +658,26 @@
                         </table>
                     </div>
                 </section>
+
+                <dialog class="move-player-modal" id="movePlayerModal" aria-labelledby="moveModalPlayerName">
+                    <div class="move-modal-header">
+                        <div>
+                            <span class="move-modal-eyebrow">Manage Squad Slot</span>
+                            <h3 id="moveModalPlayerName" class="move-modal-title">Player</h3>
+                            <p id="moveModalPlayerMeta" class="move-modal-sub"></p>
+                        </div>
+                        <button type="button" class="move-modal-close" id="moveModalCloseBtn" aria-label="Close">&times;</button>
+                    </div>
+
+                    <div id="moveModalError" class="auth-alert auth-alert-danger" style="display: none; margin-bottom: 0.9rem;"></div>
+
+                    <div id="moveModalOptions" class="move-modal-options"></div>
+
+                    <div class="move-modal-footer">
+                        <button type="button" class="move-modal-cancel" id="moveModalCancelBtn">Cancel</button>
+                    </div>
+                </dialog>
+
 
             {% else %}
                 <!-- User has no leagues at all -->
@@ -878,6 +907,237 @@
             }
         })();
         </script>
+    {% endif %}
+
+    {% if user_league %}
+    <script>
+        (function () {
+            const SCROLL_KEY = 'callups_team_blueprint_scroll';
+            const TOAST_KEY = 'callups_team_blueprint_toast';
+            const blueprintToast = document.getElementById('blueprintFeedbackBanner');
+
+            try {
+                const savedScroll = sessionStorage.getItem(SCROLL_KEY);
+                if (savedScroll !== null) {
+                    sessionStorage.removeItem(SCROLL_KEY);
+                    window.scrollTo(0, parseInt(savedScroll, 10) || 0);
+                }
+                const savedToast = sessionStorage.getItem(TOAST_KEY);
+                if (savedToast && blueprintToast) {
+                    sessionStorage.removeItem(TOAST_KEY);
+                    blueprintToast.textContent = savedToast;
+                    blueprintToast.style.display = 'inline-flex';
+                    setTimeout(() => {
+                        blueprintToast.style.display = 'none';
+                    }, 4500);
+                }
+            } catch (e) {
+                // Ignore storage errors
+            }
+
+            const modal = document.getElementById('movePlayerModal');
+            const blueprintSection = document.getElementById('squadBlueprintSection');
+            if (!modal || !blueprintSection) return;
+
+            const closeBtn = document.getElementById('moveModalCloseBtn');
+            const cancelBtn = document.getElementById('moveModalCancelBtn');
+            const nameEl = document.getElementById('moveModalPlayerName');
+            const metaEl = document.getElementById('moveModalPlayerMeta');
+            const errorEl = document.getElementById('moveModalError');
+            const optionsEl = document.getElementById('moveModalOptions');
+
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+            const leagueCode = {{ user_league.code | tojson }};
+            const openPositions = {{ team_summary.open_positions | tojson }};
+            const openBenchSlots = {{ team_summary.open_bench_slots }};
+            const benchLimit = {{ team_summary.bench_limit }};
+            const openTaxiSlots = {{ team_summary.open_taxi_slots }};
+            const taxiLimit = {{ team_summary.taxi_limit }};
+
+            let activeMoveCtx = null;
+            let isSubmittingMove = false;
+
+            function escHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function closeMoveModal() {
+                if (isSubmittingMove) return;
+                activeMoveCtx = null;
+                if (typeof modal.close === 'function' && modal.open) {
+                    modal.close();
+                } else {
+                    modal.removeAttribute('open');
+                }
+            }
+
+            function buildMoveOptions(ctx) {
+                const items = [];
+                const canMoveXi = Array.isArray(openPositions) && openPositions.includes(ctx.pos);
+                const canMoveBench = openBenchSlots > 0;
+                const canMoveTaxi = openTaxiSlots > 0;
+
+                if (ctx.bucket !== 'xi') {
+                    items.push({
+                        action: 'xi',
+                        title: 'Move to Starting XI',
+                        desc: canMoveXi
+                            ? `Place into open ${ctx.pos} Starting XI slot`
+                            : `All ${ctx.pos} Starting XI slots are full`,
+                        disabled: !canMoveXi,
+                        danger: false,
+                    });
+                }
+
+                if (ctx.bucket !== 'bench') {
+                    items.push({
+                        action: 'bench',
+                        title: 'Move to Bench',
+                        desc: canMoveBench
+                            ? `${openBenchSlots} of ${benchLimit} bench slots open`
+                            : `Bench is full (${benchLimit}/${benchLimit})`,
+                        disabled: !canMoveBench,
+                        danger: false,
+                    });
+                }
+
+                if (ctx.bucket !== 'taxi') {
+                    items.push({
+                        action: 'taxi',
+                        title: 'Move to Taxi Squad',
+                        desc: canMoveTaxi
+                            ? `${openTaxiSlots} of ${taxiLimit} taxi slots open`
+                            : `Taxi Squad is full (${taxiLimit}/${taxiLimit})`,
+                        disabled: !canMoveTaxi,
+                        danger: false,
+                    });
+                }
+
+                items.push({
+                    action: 'release',
+                    title: 'Release Player',
+                    desc: `Remove from team and free ${ctx.contract} in budget`,
+                    disabled: false,
+                    danger: true,
+                });
+
+                return items;
+            }
+
+            async function submitMoveAction(targetAction) {
+                if (!activeMoveCtx || isSubmittingMove) return;
+                isSubmittingMove = true;
+                errorEl.style.display = 'none';
+                optionsEl.querySelectorAll('button').forEach(b => { b.disabled = true; });
+
+                try {
+                    const resp = await fetch('{{ url_for("api_manage_squad_player") }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken,
+                        },
+                        body: JSON.stringify({
+                            league_code: leagueCode,
+                            player_id: activeMoveCtx.playerId,
+                            slot: activeMoveCtx.slot,
+                            action: targetAction,
+                        }),
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || data.error) {
+                        errorEl.textContent = data.error || 'Could not update player slot.';
+                        errorEl.style.display = 'block';
+                        isSubmittingMove = false;
+                        openMoveModal(activeMoveCtx, true);
+                        return;
+                    }
+
+                    try {
+                        sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+                        if (data.message) {
+                            sessionStorage.setItem(TOAST_KEY, data.message);
+                        }
+                    } catch (e) {
+                        // Ignore storage errors
+                    }
+                    window.location.reload();
+                } catch (err) {
+                    errorEl.textContent = 'Network error while updating squad. Please try again.';
+                    errorEl.style.display = 'block';
+                    isSubmittingMove = false;
+                    openMoveModal(activeMoveCtx, true);
+                }
+            }
+
+            function openMoveModal(ctx, preserveError) {
+                activeMoveCtx = ctx;
+                const bucketLabels = { xi: 'Starting XI', bench: 'Bench', taxi: 'Taxi Squad' };
+                nameEl.textContent = ctx.name;
+                metaEl.textContent = `${bucketLabels[ctx.bucket] || 'Squad'} (${ctx.slot}) • ${ctx.contract}`;
+                if (!preserveError) {
+                    errorEl.style.display = 'none';
+                    errorEl.textContent = '';
+                }
+
+                const options = buildMoveOptions(ctx);
+                optionsEl.innerHTML = options.map(opt => `
+                    <button
+                        type="button"
+                        class="move-option-btn ${opt.danger ? 'is-danger' : ''}"
+                        data-target-action="${escHtml(opt.action)}"
+                        ${opt.disabled ? 'disabled' : ''}
+                    >
+                        <span class="move-option-main">
+                            <span class="move-option-title">${escHtml(opt.title)}</span>
+                            <span class="move-option-desc">${escHtml(opt.desc)}</span>
+                        </span>
+                        <span class="move-option-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+                `).join('');
+
+                optionsEl.querySelectorAll('[data-target-action]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const act = btn.getAttribute('data-target-action');
+                        if (act) submitMoveAction(act);
+                    });
+                });
+
+                if (!modal.open) {
+                    if (typeof modal.showModal === 'function') {
+                        modal.showModal();
+                    } else {
+                        modal.setAttribute('open', 'open');
+                    }
+                }
+            }
+
+            blueprintSection.addEventListener('click', (ev) => {
+                const btn = ev.target.closest('.slot-move-btn');
+                if (!btn) return;
+                ev.preventDefault();
+                openMoveModal({
+                    playerId: parseInt(btn.getAttribute('data-move-player-id') || '0', 10),
+                    name: btn.getAttribute('data-move-player-name') || 'Player',
+                    pos: btn.getAttribute('data-move-player-pos') || 'MID',
+                    contract: btn.getAttribute('data-move-player-contract') || '$1.0M',
+                    slot: btn.getAttribute('data-move-current-slot') || '',
+                    bucket: btn.getAttribute('data-move-current-bucket') || 'xi',
+                }, false);
+            });
+
+            if (closeBtn) closeBtn.addEventListener('click', closeMoveModal);
+            if (cancelBtn) cancelBtn.addEventListener('click', closeMoveModal);
+            modal.addEventListener('click', (ev) => {
+                if (ev.target === modal) closeMoveModal();
+            });
+        })();
+    </script>
     {% endif %}
 
     <!-- Footer -->

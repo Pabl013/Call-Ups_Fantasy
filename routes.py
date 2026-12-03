@@ -49,6 +49,7 @@ from services.league_service import (
     generate_league_code,
     get_user_leagues,
     load_leagues,
+    manage_user_squad_player,
     normalize_chosen_leagues,
     recruit_player_to_user_team,
     resolve_user_active_league,
@@ -208,6 +209,37 @@ def api_lock_player_match():
     return jsonify(result)
 
 
+@auth_required()
+def api_manage_squad_player():
+    active_league, _ = resolve_user_active_league(current_user)
+    payload = request.get_json(silent=True) or {}
+    requested_code = str(payload.get("league_code") or (active_league.get("code") if active_league else "")).strip()
+    raw_pid = payload.get("player_id")
+    action = str(payload.get("action") or "").strip().lower()
+    slot_name = str(payload.get("slot") or "").strip() or None
+
+    if not requested_code:
+        return jsonify({"error": "No active league selected."}), 400
+    if raw_pid is None or not action:
+        return jsonify({"error": "Missing player or action selection."}), 400
+
+    try:
+        target_pid = int(raw_pid)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid player ID."}), 400
+
+    result, err_msg = manage_user_squad_player(
+        requested_code,
+        current_user,
+        target_pid,
+        action,
+        source_slot_name=slot_name,
+    )
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
+    return jsonify(result)
+
+
 # ---------------------------------------------------------------------------
 # League Management Routes
 # ---------------------------------------------------------------------------
@@ -242,7 +274,7 @@ def select_league(league_code):
     if chosen:
         session["active_league_code"] = chosen["code"]
         session.pop("league_config", None)
-        flash(f"Switched active league to {chosen['name']} (#{chosen['code']}).", "info")
+        flash(f"Switched active league to {chosen['name']}.", "info")
     else:
         flash("Could not find that league under your account.", "error")
 
@@ -407,10 +439,8 @@ def new_league():
 
         session["active_league_code"] = league_code
         session.pop("league_config", None)
-        league_names = ", ".join(f"{l['name']} ({l['country']})" for l in selected_leagues)
-        bot_label = "bot" if bot_count == 1 else "bots"
         flash(
-            f'"{league_name}" (League #{league_code}) created! Every club starts with a {format_budget_millions(team_budget)} max budget. Your team "{user_team_name}" is set to compete against {bot_count} {bot_label} ({bot_count + 1} total teams) with active player pools from: {league_names}.',
+            f'"{league_name}" created. Your club "{user_team_name}" is ready with a {format_budget_millions(team_budget)} budget.',
             "info",
         )
         return redirect(url_for("leagues_page"))
@@ -677,6 +707,7 @@ def register_routes(app: Flask) -> None:
     app.add_url_rule("/home", view_func=index, methods=["GET", "POST"])
     app.add_url_rule("/team", view_func=team_page)
     app.add_url_rule("/api/team/lock-match", view_func=api_lock_player_match, methods=["POST"])
+    app.add_url_rule("/api/team/manage-player", view_func=api_manage_squad_player, methods=["POST"])
     app.add_url_rule("/players", view_func=players_page, methods=["GET", "POST"])
     app.add_url_rule("/api/players/search", view_func=api_player_search)
     app.add_url_rule("/api/players/recruit", view_func=api_recruit_player, methods=["POST"])
