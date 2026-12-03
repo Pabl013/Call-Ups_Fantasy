@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import secrets
+import re
 
 from flask import request, session
 from sqlalchemy.orm.attributes import flag_modified
@@ -144,9 +145,15 @@ def sync_teams_chosen_leagues(
     synced = []
     for tm in (teams or []):
         if not isinstance(tm, dict):
-            continue
+          continue
+
         updated_tm = dict(tm)
         tid = str(updated_tm.get("id") or "")
+
+        # Set the default logo color for existing user teams
+        if tid == "user":
+            updated_tm.setdefault("logo_color", "#2997ff")
+
         updated_tm["eligible_league_ids"] = list(league_ids)
         updated_tm["eligible_leagues"] = [dict(lg) for lg in norm_leagues]
 
@@ -182,9 +189,10 @@ def build_league_teams(
 
     teams = [
         {
-            "id": "user",
-            "name": user_team_name,
-            "is_user": True,
+           "id": "user",
+           "name": user_team_name,
+           "logo_color": "#2997ff",
+           "is_user": True,
             "manager": f"@{creator_username}",
             "slot": 1,
             "eligible_league_ids": list(league_ids),
@@ -846,3 +854,66 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "team_summary": updated_summary,
     }, None
 
+def update_team_customization(league_code, user, new_name, new_color):
+
+    # Validate customization values
+    new_name = new_name.strip()
+    new_color = new_color.strip().lower()
+
+    if not new_name:
+        return "Please enter a team name."
+
+    if len(new_name) > 100:
+        return "Team name cannot exceed 100 characters."
+
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", new_color):
+        return "Please select a valid logo color."
+
+    # Find the league belonging to the current user
+    league = League.query.filter_by(
+        code=str(league_code),
+        creator_id=user.id
+    ).first()
+
+    if league is None:
+        return "League not found."
+
+    # Load the existing league configuration
+    user_leagues = get_user_leagues(user)
+
+    active_league = next(
+        (lg for lg in user_leagues
+         if str(lg["code"]) == str(league_code)),
+        None
+    )
+
+    if active_league is None:
+        return "League not found."
+
+    teams = copy.deepcopy(active_league["teams"])
+
+    # Find the user's team
+    user_team = next(
+        (team for team in teams if team.get("id") == "user"),
+        None
+    )
+
+    if user_team is None:
+        return "Team not found."
+
+    # Update team customization
+    user_team["name"] = new_name
+    user_team["logo_color"] = new_color
+
+    # Save changes to SQLite
+    league.user_team_name = new_name
+    league.teams = teams
+
+    flag_modified(league, "teams")
+
+    db.session.commit()
+
+    # Synchronize changes with leagues.json
+    get_user_leagues(user)
+
+    return None

@@ -14,6 +14,7 @@
       <!-- Stylesheets -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/teamCustomization.css') }}">
 </head>
 <body>
 
@@ -38,9 +39,24 @@
                     <span class="eyebrow-pill">
                         Currently Open League &bull; {{ user_league.name or ('League #' ~ user_league.code) }} (#{{ user_league.code }})
                     </span>
-                    <h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
-                        {{ user_league.user_team_name or (current_user.username ~ ' FC') }}
-                    </h1>
+                   {% if user_team %}
+    <div class="custom-team-logo"
+         style="--team-logo-color: {{ user_team.logo_color }};">
+        {{ user_team.name[:2]|upper }}
+    </div>
+{% endif %}
+
+<h1 class="hero-title" style="font-size: 3.4rem; margin-top: 0.75rem;">
+    {{ user_league.user_team_name or (current_user.username ~ ' FC') }}
+</h1>
+
+{% if user_team %}
+    <button type="button"
+            class="team-settings-btn"
+            data-team-id="{{ user_league.code }}">
+        &#9881; Customize Team
+    </button>
+{% endif %}
                     <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1.5rem; font-size: 1.15rem;">
                         Players drafted to your squad in <strong>{{ user_league.name or ('League #' ~ user_league.code) }}</strong>.
                     </p>
@@ -63,6 +79,105 @@
                         </div>
                     {% endif %}
                 </div>
+
+                {% if user_team %}
+    <dialog class="team-modal"
+            id="team-modal-{{ user_league.code }}">
+
+        <div class="customization-header">
+            <h2>Customize Your Team</h2>
+
+            <button type="button"
+                    class="modal-close-btn"
+                    aria-label="Close">
+                &times;
+            </button>
+        </div>
+
+        <p class="customization-description">
+            Give your team its own identity.
+        </p>
+
+        <form class="customization-form"
+              action="{{ url_for('customize_team') }}"
+              method="POST">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <input type="hidden"
+                   name="league_code"
+                   value="{{ user_league.code }}">
+
+            <div class="logo-preview"
+                 style="--team-logo-color: {{ user_team.logo_color }};">
+                {{ user_team.name[:2]|upper }}
+            </div>
+
+            <label for="custom-team-name">Team Name</label>
+
+            <input type="text"
+                   id="custom-team-name"
+                   name="team_name"
+                   value="{{ user_team.name }}"
+                   maxlength="100"
+                   required>
+
+            <label for="custom-logo-color">Logo Color</label>
+
+            <div class="color-options">
+
+                {% for color in [
+                    '#2997ff',
+                    '#ff453a',
+                    '#30d158',
+                    '#bf5af2',
+                    '#ffd60a',
+                    '#ff9f0a',
+                    '#ff375f',
+                    '#636366'
+                ] %}
+
+                    <button type="button"
+                            class="color-option"
+                            data-color="{{ color }}"
+                            style="background-color: {{ color }};"
+                            aria-label="Select {{ color }}"
+                            aria-pressed="false">
+                    </button>
+
+                {% endfor %}
+
+            </div>
+
+            <label for="custom-logo-color">
+                Choose a custom color
+            </label>
+
+            <input type="color"
+                   id="custom-logo-color"
+                   name="logo_color"
+                   value="{{ user_team.logo_color }}">
+
+            <div class="customization-actions">
+
+                <button type="button"
+                        class="modal-cancel-btn">
+                    Cancel
+                </button>
+
+                <button type="submit"
+                        class="modal-save-btn">
+                    Save Changes
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+{% endif %}
 
                 <!-- Team Summary Strip -->
                 <div class="bento-card team-summary-banner" style="margin-bottom: 2rem;">
@@ -776,6 +891,8 @@
         </div>
 
     </footer>
+
+    <script src="{{ url_for('static', filename='js/myTeam.js') }}"></script>
 
 </body>
 </html>
