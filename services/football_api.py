@@ -9,12 +9,18 @@ from constants import (
     CURATED_LEAGUE_PLAYERS,
     FALLBACK_FIRST_DIVISION_LEAGUES,
     FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY,
+    MIN_PLAYER_CONTRACT_VALUE,
     MULTI_COUNTRY_NAMES,
-    PLACEHOLDER_PLAYER_CONTRACT_LABEL,
-    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
     POSITION_CODE_MAP,
 )
-from services.cache_service import cache_load, get_cached, set_cached
+from services.cache_service import cache_load, cache_save, get_cached, set_cached
+from services.contract_service import (
+    evaluate_and_cache_pool_contracts,
+    format_contract_value,
+    make_league_pool_key,
+    resolve_players_batch_contracts,
+    select_primary_statistics_entry,
+)
 from services.league_service import normalize_chosen_leagues
 from services.scoring_service import (
     calculate_match_fantasy_points,
@@ -97,21 +103,31 @@ def get_first_division_leagues() -> list[dict]:
     return first_division_leagues
 
 
-def _attach_placeholder_contract(player: dict) -> dict:
+def _normalize_player_pos_fields(player: dict) -> dict:
     enriched = dict(player)
     pos_full, pos_code = normalize_position(enriched.get("position") or enriched.get("pos_code"))
     if not enriched.get("position"):
         enriched["position"] = pos_full
     enriched["pos_code"] = enriched.get("pos_code") if enriched.get("pos_code") in {"ATT", "MID", "DEF", "GK"} else pos_code
-    enriched["contract_value"] = PLACEHOLDER_PLAYER_CONTRACT_VALUE
-    enriched["contract_label"] = PLACEHOLDER_PLAYER_CONTRACT_LABEL
     return enriched
 
 
-def playerRequest(playerName: str) -> list[dict]:
+def _ensure_league_bounds_initialized(chosen_league_ids: list[str] | None) -> None:
+    if not chosen_league_ids:
+        return
+    league_set_key = make_league_pool_key(chosen_league_ids)
+    if get_cached(f"contract_pool_bounds_v1:{league_set_key}") is None:
+        league_objs = [{"id": str(lid)} for lid in chosen_league_ids if str(lid).strip()]
+        if league_objs:
+            get_draft_pool_for_chosen_leagues(league_objs)
+
+
+def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -> list[dict]:
     cleanName = playerName.strip()
     if len(cleanName) < 3:
         raise ValueError("API-Football requires at least 3 characters to search.")
+
+    _ensure_league_bounds_initialized(chosen_league_ids)
 
     parts = cleanName.split()
     api_search_term = parts[-1]
@@ -141,8 +157,6 @@ def playerRequest(playerName: str) -> list[dict]:
                     "age": p.get("age"),
                     "position": p.get("position"),
                     "photo": p.get("photo"),
-                    "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-                    "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
                 })
             set_cached(cache_key, results)
         except requests.RequestException:
@@ -172,33 +186,39 @@ def playerRequest(playerName: str) -> list[dict]:
                             "role": cp.get("role"),
                             "proj_pts": cp.get("proj_pts"),
                             "photo": f"https://media.api-sports.io/football/players/{cp['id']}.png",
-                            "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-                            "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
                         })
             if fallback_matches:
                 results = fallback_matches
             else:
                 raise
 
-    enriched_results = [_attach_placeholder_contract(p) for p in results if isinstance(p, dict)]
+    normalized_candidates = [_normalize_player_pos_fields(p) for p in results if isinstance(p, dict)]
 
     if len(parts) > 1:
         first_name = parts[0].lower()
         narrowed = [
-            p for p in enriched_results
+            p for p in normalized_candidates
             if first_name in (p.get("firstname") or "").lower()
             or first_name in (p.get("name") or "").lower()
         ]
         if narrowed:
-            return narrowed
+            normalized_candidates = narrowed
 
-    return enriched_results
+    # Perform up to 3 on-demand `/players?id=...` stat lookups when search is reasonably focused
+    max_lookups = 3 if len(normalized_candidates) <= 6 else 1
+    return resolve_players_batch_contracts(
+        normalized_candidates,
+        league_ids=chosen_league_ids,
+        max_network_lookups=max_lookups,
+    )
 
 
-def playerRequestByID(id: str):
+def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
     clean_id = str(id).strip()
     if not clean_id or not clean_id.isdigit():
         raise ValueError("A valid numeric player ID is required.")
+
+    _ensure_league_bounds_initialized(chosen_league_ids)
 
     target_id = int(clean_id)
     cache_key = f"id:{target_id}"
@@ -206,7 +226,10 @@ def playerRequestByID(id: str):
     # Check direct ID cache entry first
     cached_player = get_cached(cache_key)
     if cached_player is not None:
-        return _attach_placeholder_contract(cached_player) if cached_player else {}
+        if not cached_player:
+            return {}
+        norm = _normalize_player_pos_fields(cached_player)
+        return resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
 
     # Check existing player_profiles search cache to avoid unnecessary API calls
     cache = cache_load()
@@ -214,7 +237,8 @@ def playerRequestByID(id: str):
         if key.startswith("player_profiles:") and isinstance(value, list):
             for player in value:
                 if isinstance(player, dict) and player.get("id") == target_id:
-                    enriched = _attach_placeholder_contract(player)
+                    norm = _normalize_player_pos_fields(player)
+                    enriched = resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
                     set_cached(cache_key, enriched)
                     return enriched
 
@@ -232,7 +256,7 @@ def playerRequestByID(id: str):
         return {}
 
     p = entries[0].get("player", {})
-    player_info = _attach_placeholder_contract({
+    norm = _normalize_player_pos_fields({
         "id": p.get("id"),
         "name": p.get("name"),
         "firstname": p.get("firstname"),
@@ -242,6 +266,7 @@ def playerRequestByID(id: str):
         "position": p.get("position"),
         "photo": p.get("photo"),
     })
+    player_info = resolve_players_batch_contracts([norm], league_ids=chosen_league_ids, max_network_lookups=1)[0]
     set_cached(cache_key, player_info)
     return player_info
 
@@ -272,8 +297,12 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
         if not pname or pname.lower() in seen_names:
             continue
         pid = p.get("id")
-        if pid is None or pid in seen_ids:
+        is_synthetic = bool(p.get("is_synthetic"))
+        if pid is not None and pid in seen_ids:
+            continue
+        if pid is None:
             pid = int(lid) * 100000 + len(pool) + 1
+            is_synthetic = True
         pos_full, pos_code = normalize_position(p.get("position") or p.get("pos_code"))
         if p.get("pos_code") in {"ATT", "MID", "DEF", "GK"}:
             pos_code = p["pos_code"]
@@ -281,7 +310,7 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
 
         seen_ids.add(pid)
         seen_names.add(pname.lower())
-        pool.append({
+        entry_dict = {
             "id": pid,
             "name": pname,
             "role": p.get("role") or f"{pos_full} • {lname}",
@@ -289,15 +318,20 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
             "pos_code": pos_code,
             "age": int(p.get("age") or 25),
             "nationality": p.get("nationality") or lcountry,
-            "photo": p.get("photo") or f"https://media.api-sports.io/football/players/{pid}.png",
+            "photo": p.get("photo") or (None if is_synthetic else f"https://media.api-sports.io/football/players/{pid}.png"),
             "league_id": lid,
             "league_name": lname,
             "league_country": lcountry,
             "league_label": league_label,
             "proj_pts": round(float(p.get("proj_pts") or 190.0), 1),
-            "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-            "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
-        })
+            "contract_value": int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE),
+            "contract_label": p.get("contract_label") or format_contract_value(MIN_PLAYER_CONTRACT_VALUE),
+        }
+        if is_synthetic:
+            entry_dict["is_synthetic"] = True
+        if isinstance(p.get("statistics"), list):
+            entry_dict["statistics"] = p["statistics"]
+        pool.append(entry_dict)
 
     # Minimum counts per position in this league so even a 1-league draft with up to 16 teams never runs out
     required_by_pos = {
@@ -307,10 +341,10 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
         "GK": max(4, 1 * min_scale),
     }
     pos_templates = {
-        "ATT": ("Attacker", ["Striker", "Right Winger", "Left Winger", "Centre-Forward"], 212.0),
-        "MID": ("Midfielder", ["Attacking Mid", "Central Midfield", "Deep Playmaker", "Box-to-Box Mid"], 204.0),
-        "DEF": ("Defender", ["Centre-Back", "Right-Back", "Left-Back", "Wing-Back"], 184.0),
-        "GK": ("Goalkeeper", ["Goalkeeper", "Shot Stopper"], 175.0),
+        "ATT": ("Attacker", ["Striker", "Right Winger", "Left Winger", "Centre-Forward"], 186.0),
+        "MID": ("Midfielder", ["Attacking Mid", "Central Midfield", "Deep Playmaker", "Box-to-Box Mid"], 182.0),
+        "DEF": ("Defender", ["Centre-Back", "Right-Back", "Left-Back", "Wing-Back"], 172.0),
+        "GK": ("Goalkeeper", ["Goalkeeper", "Shot Stopper"], 166.0),
     }
     archetype_surnames = [
         "Silva", "Martínez", "Costa", "Fernández", "Alvarez", "Santos", "Méndez", "Rojas",
@@ -335,7 +369,7 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
             while gen_id in seen_ids:
                 gen_id += 1
             role_title = role_list[idx % len(role_list)]
-            pts = round(base_pts - (idx * 1.7) + ((seed_num + idx) % 5) * 0.4, 1)
+            pts = round(base_pts - (idx * 2.1) + ((seed_num + idx) % 5) * 0.4, 1)
             age = 20 + ((seed_num + idx * 2) % 12)
 
             seen_ids.add(gen_id)
@@ -354,75 +388,153 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
                 "league_country": lcountry,
                 "league_label": league_label,
                 "proj_pts": max(140.0, pts),
-                "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-                "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+                "is_synthetic": True,
+                "contract_value": MIN_PLAYER_CONTRACT_VALUE,
+                "contract_label": format_contract_value(MIN_PLAYER_CONTRACT_VALUE),
             })
             current_pos_count += 1
 
     return pool
 
 
+def _extract_api_player_seed(entry: dict, league_obj: dict) -> dict | None:
+    p = entry.get("player") or {}
+    pid = p.get("id")
+    pname = (p.get("name") or "").strip()
+    if not pid or not pname:
+        return None
+    stats_list = entry.get("statistics") if isinstance(entry.get("statistics"), list) else []
+    stat = select_primary_statistics_entry(stats_list) or {}
+    games = stat.get("games") if isinstance(stat.get("games"), dict) else {}
+    team_info = stat.get("team") if isinstance(stat.get("team"), dict) else {}
+    goals_info = stat.get("goals") if isinstance(stat.get("goals"), dict) else {}
+    pos_full, pos_code = normalize_position(games.get("position"))
+    raw_rating = games.get("rating")
+    try:
+        rating_val = float(raw_rating) if raw_rating else 6.8
+    except (TypeError, ValueError):
+        rating_val = 6.8
+    goals_total = int(goals_info.get("total") or 0)
+    assists_total = int(goals_info.get("assists") or 0)
+    minutes_val = int(games.get("minutes") or 0)
+    min_bonus = min(minutes_val / 2000.0, 1.0) * 18.0
+    proj_pts = round(148.0 + rating_val * 7.5 + min_bonus + goals_total * 2.2 + assists_total * 1.6, 1)
+    club_name = (team_info.get("name") or league_obj.get("name") or "").strip()
+    return {
+        "id": pid,
+        "name": pname,
+        "role": f"{pos_full} • {club_name}" if club_name else pos_full,
+        "position": pos_full,
+        "pos_code": pos_code,
+        "age": p.get("age") or 25,
+        "nationality": p.get("nationality") or league_obj.get("country") or "International",
+        "photo": p.get("photo"),
+        "proj_pts": proj_pts,
+        "statistics": stats_list,
+    }
+
+
 def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
-    """Fetch and cache draftable players for a single chosen league from API-Football with fallback."""
+    """Fetch and cache draftable players (with `/players` & `/players/topscorers` statistics) for a single chosen league."""
     lid = str(league_obj.get("id") or "39").strip()
-    cache_key = f"league_draft_pool_v1:{lid}"
+    cache_key = f"league_draft_pool_v2:{lid}"
     cached = get_cached(cache_key)
     if isinstance(cached, list) and cached:
         return ensure_balanced_league_pool(league_obj, cached, min_scale=min_scale)
 
-    api_players: list[dict] = []
+    api_by_id: dict[int, dict] = {}
+    stats_to_cache: dict[str, dict] = {}
+    hit_rate_limit = False
+
     for season in (2024, 2023, 2022):
-        try:
-            resp = requests.get(
-                f"{BASE_URL}/players",
-                headers=HEADERS,
-                params={"league": lid, "season": season},
-                timeout=5,
-            )
-            resp.raise_for_status()
-            entries = resp.json().get("response", [])
-            if entries:
-                for idx, entry in enumerate(entries):
-                    p = entry.get("player") or {}
-                    stats_list = entry.get("statistics") or []
-                    stat = stats_list[0] if stats_list else {}
-                    games = stat.get("games") or {}
-                    team_info = stat.get("team") or {}
-                    goals_info = stat.get("goals") or {}
-                    pos_full, pos_code = normalize_position(games.get("position"))
-                    raw_rating = games.get("rating")
-                    try:
-                        rating_val = float(raw_rating) if raw_rating else 7.1
-                    except (TypeError, ValueError):
-                        rating_val = 7.1
-                    goals_total = int(goals_info.get("total") or 0)
-                    assists_total = int(goals_info.get("assists") or 0)
-                    proj_pts = round(165.0 + rating_val * 8.0 + goals_total * 2.2 + assists_total * 1.6 - idx * 0.4, 1)
-                    club_name = (team_info.get("name") or league_obj.get("name") or "").strip()
-                    api_players.append({
-                        "id": p.get("id"),
-                        "name": p.get("name"),
-                        "role": f"{pos_full} • {club_name}" if club_name else pos_full,
-                        "position": pos_full,
-                        "pos_code": pos_code,
-                        "age": p.get("age") or 25,
-                        "nationality": p.get("nationality") or league_obj.get("country") or "International",
-                        "photo": p.get("photo"),
-                        "proj_pts": proj_pts,
-                    })
+        season_entries: list[dict] = []
+        try_next_season = False
+
+        for endpoint in ("/players/topscorers", "/players"):
+            try:
+                resp = requests.get(
+                    f"{BASE_URL}{endpoint}",
+                    headers=HEADERS,
+                    params={"league": lid, "season": season},
+                    timeout=6,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            except requests.RequestException:
+                hit_rate_limit = True
                 break
-        except requests.RequestException:
+
+            errors = payload.get("errors")
+            if errors:
+                err_str = str(errors).lower()
+                if "ratelimit" in err_str or "too many requests" in err_str or "limit" in err_str:
+                    hit_rate_limit = True
+                    break
+                if "plan" in err_str or "season" in err_str:
+                    try_next_season = True
+                    break
+                break
+
+            resp_list = payload.get("response") or []
+            if isinstance(resp_list, list):
+                season_entries.extend(resp_list)
+
+        if season_entries:
+            for entry in season_entries:
+                if not isinstance(entry, dict):
+                    continue
+                parsed = _extract_api_player_seed(entry, league_obj)
+                if parsed and parsed["id"] not in api_by_id:
+                    api_by_id[int(parsed["id"])] = parsed
+                    if parsed.get("statistics"):
+                        stats_to_cache[f"player_stats_v1:{parsed['id']}"] = {
+                            "season": season,
+                            "statistics": parsed["statistics"],
+                        }
             break
+        if hit_rate_limit:
+            break
+        if try_next_season:
+            continue
 
     curated = CURATED_LEAGUE_PLAYERS.get(lid, [])
-    combined_seed = [*curated, *api_players]
-    balanced = ensure_balanced_league_pool(league_obj, combined_seed, min_scale=min_scale)
-    set_cached(cache_key, balanced)
+    merged_seed: list[dict] = []
+    consumed_api_ids: set[int] = set()
+
+    # Attach real API-Football `statistics[]` onto curated stars whenever returned by API
+    for cp in curated:
+        cp_copy = dict(cp)
+        cp_id = int(cp_copy.get("id") or -1)
+        api_match = api_by_id.get(cp_id)
+        if api_match:
+            consumed_api_ids.add(cp_id)
+            if api_match.get("statistics"):
+                cp_copy["statistics"] = api_match["statistics"]
+            if api_match.get("photo") and not cp_copy.get("photo"):
+                cp_copy["photo"] = api_match["photo"]
+        merged_seed.append(cp_copy)
+
+    for api_pid, api_p in api_by_id.items():
+        if api_pid not in consumed_api_ids:
+            merged_seed.append(api_p)
+
+    balanced = ensure_balanced_league_pool(league_obj, merged_seed, min_scale=min_scale)
+
+    # Persist per-player statistics and the league seed pool (skip permanent pool cache if rate-limited mid-fetch)
+    if stats_to_cache or not hit_rate_limit:
+        cache = cache_load()
+        cache.update(stats_to_cache)
+        if not hit_rate_limit:
+            # Store compact seed entries in cache (statistics live in `player_stats_v1:<id>`)
+            compact_pool = [{k: v for k, v in item.items() if k != "statistics"} for item in balanced]
+            cache[cache_key] = compact_pool
+        cache_save(cache)
+
     return balanced
 
 
 def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: int = 8) -> list[dict]:
-    """Build the unified draft pool exclusively from the active league's chosen leagues."""
+    """Build the unified draft pool from the active league's chosen leagues and value contracts per specification."""
     norm_leagues = normalize_chosen_leagues(chosen_leagues)
     if not norm_leagues:
         norm_leagues = normalize_chosen_leagues(FALLBACK_FIRST_DIVISION_LEAGUES[:1])
@@ -442,10 +554,20 @@ def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: i
             seen_ids.add(pid)
             combined.append(p)
 
-    combined.sort(key=lambda item: (-float(item.get("proj_pts") or 0.0), item.get("name") or ""))
-    for rank_idx, player in enumerate(combined, start=1):
+    # Stage 1 & Stage 2 across the full player pool P, with `{player_id: V_i}` caching
+    chosen_ids = [str(lg["id"]) for lg in norm_leagues]
+    valued_pool = evaluate_and_cache_pool_contracts(combined, league_ids=chosen_ids)
+
+    valued_pool.sort(
+        key=lambda item: (
+            -int(item.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE),
+            -float(item.get("proj_pts") or 0.0),
+            item.get("name") or "",
+        )
+    )
+    for rank_idx, player in enumerate(valued_pool, start=1):
         player["rank"] = rank_idx
-    return combined
+    return valued_pool
 
 
 # ---------------------------------------------------------------------------

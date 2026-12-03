@@ -39,7 +39,7 @@
                     Scout &amp; Recruit Players.
                 </h1>
                 <p class="hero-subtitle" style="margin-inline: auto; margin-bottom: 1rem; font-size: 1.15rem;">
-                    Search player profiles across world football, pin targets to your Watchlist, and use your remaining club budget after the draft to fill open Starting XI slots ({{ team_summary.placeholder_contract_label }} placeholder contract).
+                    Search player profiles across world football, pin targets to your Watchlist, and use your remaining club budget after the draft to fill open Starting XI, Bench, and Taxi slots ({{ team_summary.contract_range_label }} contracts).
                 </p>
 
                 {% if user_leagues and user_leagues|length > 1 %}
@@ -74,7 +74,7 @@
                             <h3 style="font-size: 1.65rem; margin-bottom: 0.2rem;">{{ user_league.user_team_name }}</h3>
                             <p style="font-size: 0.94rem;">
                                 {% if team_summary.draft_complete %}
-                                    Recruit players into any open Starting XI position slot below using your available club budget ({{ team_summary.placeholder_contract_label }} per player).
+                                    Recruit players into any open Starting XI, Bench, or Taxi slot below using your available club budget ({{ team_summary.contract_range_label }} performance contracts).
                                 {% else %}
                                     Complete your league draft first to unlock direct player signings here. You can pin targets to your Watchlist anytime.
                                 {% endif %}
@@ -104,9 +104,9 @@
                             </span>
                         </div>
                         <div class="team-stat-tile">
-                            <span class="micro-label">PLACEHOLDER CONTRACT</span>
-                            <span class="micro-val" style="font-size: 1.2rem;">{{ team_summary.placeholder_contract_label }}</span>
-                            <span class="roster-player-sub">Fixed per player</span>
+                            <span class="micro-label">CONTRACT RANGE</span>
+                            <span class="micro-val" style="font-size: 1.2rem;">{{ team_summary.contract_range_label }}</span>
+                            <span class="roster-player-sub">Performance-valued ($0.1M steps)</span>
                         </div>
                         <div class="team-stat-tile">
                             <span class="micro-label">SQUAD FILLED</span>
@@ -162,7 +162,7 @@
                     <div>
                         <span class="card-tag tag-purple">Player Search</span>
                         <h2 class="scout-title">Scout Player Profiles</h2>
-                        <p class="scout-subtitle">Inspect age, nationality, tactical position, and {{ team_summary.placeholder_contract_label }} placeholder contract valuation.</p>
+                        <p class="scout-subtitle">Inspect age, nationality, tactical position, and performance-based contract valuation ({{ team_summary.contract_range_label }}).</p>
                     </div>
                 </div>
 
@@ -280,6 +280,6 @@
         } | tojson }}
     </script>
 
-    <script src="{{ url_for('static', filename='js/home.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/home.js', v='2') }}"></script>
 </body>
 </html>

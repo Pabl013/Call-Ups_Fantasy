@@ -16,6 +16,7 @@
 </head>
 <body>
 
+    <!-- imports the navigation bar -->
     {% include '_navbar.html' %}
 
     <div class="dashboard-wrapper">
@@ -507,7 +508,7 @@
                                                 <div class="roster-player-sub">{{ slot.player.role or slot.player.position }}</div>
                                             </td>
                                             <td class="roster-player-sub">{{ slot.player.league_label or slot.player.league_name or '—' }}</td>
-                                            <td style="font-weight: 700; color: #5ef27e;">{{ slot.player.contract_label or '$10.0M' }}</td>
+                                            <td style="font-weight: 700; color: #5ef27e;">{{ slot.player.contract_label or '$1.0M' }}</td>
                                             <td style="font-weight: 600; color: #5eb0ff;">{{ "%.1f"|format(slot.player.proj_pts or 0) }}</td>
                                             <td>
                                                 <span class="slot-status-filled">

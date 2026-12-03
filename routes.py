@@ -15,8 +15,8 @@ from constants import (
     DEFAULT_BOT_TEAM_NAMES,
     DEFAULT_TEAM_BUDGET_MILLIONS,
     MAX_TEAM_BUDGET_MILLIONS,
+    MIN_PLAYER_CONTRACT_VALUE,
     MIN_TEAM_BUDGET_MILLIONS,
-    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
 )
 from extensions import db
 from models import League
@@ -113,9 +113,11 @@ def players_page():
     players = []
     search_error = None
 
+    chosen_lids = active_league.get("eligible_league_ids") if active_league else None
+
     if search_query:
         try:
-            players = playerRequest(search_query)
+            players = playerRequest(search_query, chosen_league_ids=chosen_lids)
         except ValueError as err:
             search_error = str(err)
         except requests.RequestException:
@@ -138,8 +140,10 @@ def api_player_search():
     search_query = (request.args.get("q") or "").strip()
     if not search_query:
         return jsonify({"error": "Please enter a player name to search.", "players": []}), 400
+    active_league, _ = resolve_user_active_league(current_user)
+    chosen_lids = active_league.get("eligible_league_ids") if active_league else None
     try:
-        players = playerRequest(search_query)
+        players = playerRequest(search_query, chosen_league_ids=chosen_lids)
         return jsonify({"query": search_query, "players": players, "count": len(players)})
     except ValueError as err:
         return jsonify({"error": str(err), "players": []}), 400
@@ -239,6 +243,8 @@ def select_league(league_code):
         return redirect(url_for("leagues_page"))
     if next_page == "players":
         return redirect(url_for("players_page"))
+    if next_page == "trade":
+        return redirect(url_for("trade"))
     return redirect(url_for("index"))
 
 
@@ -483,16 +489,19 @@ def api_draft_pick():
 
     selected_player = None
     if auto_best:
+        eligible_open_players = [
+            p for p in available_players
+            if str(p.get("league_id")) in allowed_league_ids
+            and p.get("pos_code") in open_positions
+        ]
         selected_player = next(
             (
-                p for p in available_players
-                if str(p.get("league_id")) in allowed_league_ids
-                and p.get("pos_code") in open_positions
-                and int(p.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE) <= user_rem_budget
+                p for p in eligible_open_players
+                if int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= user_rem_budget
             ),
             None,
         )
-        if not selected_player and user_rem_budget < PLACEHOLDER_PLAYER_CONTRACT_VALUE:
+        if not selected_player and eligible_open_players:
             record_passed_pick_on_state(
                 draft_state,
                 on_clock_team,
@@ -526,7 +535,7 @@ def api_draft_pick():
             "error": f"All {selected_player.get('pos_code')} slots on your Starting XI roster are already full. Please draft an open position ({', '.join(sorted(open_positions))})."
         }), 400
 
-    player_cost = int(selected_player.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
+    player_cost = int(selected_player.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
     if user_rem_budget < player_cost:
         return jsonify({
             "error": f"Insufficient available budget to recruit {selected_player.get('name')}: {format_budget_millions(user_rem_budget)} left, {format_budget_millions(player_cost)} contract required."
@@ -554,8 +563,17 @@ def api_draft_reset():
     })
 
 @auth_required()
-def tradeRoom():
-    return render_template("trade.html")
+def trade():
+    active_league, user_leagues = resolve_user_active_league(current_user)
+    team_summary = build_user_team_view(active_league)
+
+    return render_template(
+        "trade.html",
+        user_leagues=user_leagues,
+        user_league=active_league,
+        team_summary=team_summary,
+        active_tab="trade",
+    )
 
 
 def page_not_found(error):
@@ -579,6 +597,7 @@ def register_routes(app: Flask) -> None:
     app.add_url_rule("/players", view_func=players_page, methods=["GET", "POST"])
     app.add_url_rule("/api/players/search", view_func=api_player_search)
     app.add_url_rule("/api/players/recruit", view_func=api_recruit_player, methods=["POST"])
+    app.add_url_rule("/trade", view_func=trade)
 
     # League Management
     app.add_url_rule("/leagues", view_func=leagues_page)

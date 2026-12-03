@@ -3,10 +3,11 @@ ToDo List
 
 
   ToDo:
-- Contracts system
 - trade page and system
 - Move - remove player from team function team html
 - fix phone view mode
+- kevin de bruyne man city wrong
+- auto update games?
 
 - Creation of bots:
   - way to choose players in draft:

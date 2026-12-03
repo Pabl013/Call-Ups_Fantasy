@@ -171,7 +171,7 @@
                     });
                 }
                 if (slot.player) {
-                    spent += Number(slot.player.contract_value || 10000000);
+                    spent += Number(slot.player.contract_value || 1000000);
                 }
                 return slot;
             });
@@ -219,6 +219,11 @@
             ? prevAvailPlayers
             : (finalDraft.available_players || []);
         const steppedAvail = poolSource.filter(p => !takenPlayerIds.has(Number(p.id)));
+        const openUserPosSet = new Set(openUserPos);
+        const minContractFallback = Number(finalDraft.league.min_contract_value || 1000000);
+        const steppedCanAfford = openUserPosSet.size > 0
+            ? steppedAvail.some(p => openUserPosSet.has(p.pos_code) && Number(p.contract_value || minContractFallback) <= userRemB)
+            : (userRemB >= minContractFallback);
 
         return {
             league: Object.assign({}, finalDraft.league, {
@@ -243,7 +248,7 @@
                     max_budget_label: formatMillions(userMaxB),
                     spent_budget_label: formatMillions(userSpentB),
                     remaining_budget_label: formatMillions(userRemB),
-                    can_afford_pick: userRemB >= Number(finalDraft.league.placeholder_contract_value || 10000000),
+                    can_afford_pick: steppedCanAfford,
                 },
             }),
             all_picks: visiblePicks,
@@ -414,7 +419,7 @@
                 const pl = row.pick.player;
                 playerCells = `
                     <td class="player-picked-cell">
-                        <div>${escapeHtml(pl.name)} <span class="contract-inline-badge">${escapeHtml(pl.contract_label || '$10.0M')}</span></div>
+                        <div>${escapeHtml(pl.name)} <span class="contract-inline-badge">${escapeHtml(pl.contract_label || '$1.0M')}</span></div>
                         <div class="table-sub-text">${escapeHtml(pl.role || pl.position)}</div>
                     </td>
                     <td><span class="status-pill status-locked">Locked In</span></td>
@@ -463,7 +468,7 @@
         const openUserPositions = new Set((draftState.status && draftState.status.open_user_positions) || []);
         const isDraftComplete = Boolean(draftState.status && draftState.status.is_complete);
         const userBudget = (draftState.status && draftState.status.user_budget) || {};
-        const canAffordPick = userBudget.can_afford_pick !== false;
+        const remBudget = Number(userBudget.remaining_budget != null ? userBudget.remaining_budget : 0);
 
         // Remove any already-drafted players from watchlist
         const availIds = new Set(avail.map(p => Number(p.id)));
@@ -514,8 +519,10 @@
 
         tbody.innerHTML = filtered.map(p => {
             const posFull = !openUserPositions.has(p.pos_code);
+            const playerCost = Number(p.contract_value || 1000000);
+            const overBudget = playerCost > remBudget;
             const isPinned = watchlistIds.includes(Number(p.id));
-            const disableDraft = !isUserTurnNow || isSubmittingPick || posFull || !canAffordPick;
+            const disableDraft = !isUserTurnNow || isSubmittingPick || posFull || overBudget;
             let draftLabel = 'Draft';
             if (isDraftComplete) {
                 draftLabel = 'Done';
@@ -523,10 +530,10 @@
                 draftLabel = 'Drafting...';
             } else if (!isUserTurnNow) {
                 draftLabel = 'Bot Picking...';
-            } else if (!canAffordPick) {
-                draftLabel = 'No Budget';
             } else if (posFull) {
                 draftLabel = `${p.pos_code} Full`;
+            } else if (overBudget) {
+                draftLabel = 'Over Budget';
             }
 
             return `
@@ -541,7 +548,7 @@
                     <td>${escapeHtml(p.nationality)}</td>
                     <td><span class="league-pool-tag">${escapeHtml(p.league_label)}</span></td>
                     <td class="pts-cell">${Number(p.proj_pts || 0).toFixed(1)}</td>
-                    <td class="contract-cell">${escapeHtml(p.contract_label || '$10.0M')}</td>
+                    <td class="contract-cell">${escapeHtml(p.contract_label || '$1.0M')}</td>
                     <td>
                         <div class="action-btns-cell">
                             <button
@@ -643,7 +650,7 @@
                         <td><span class="pos-badge ${badgeCls}">${escapeHtml(slotEntry.slot)}</span></td>
                         <td>
                             <div class="table-main-text">${escapeHtml(pl.name)}</div>
-                            <div class="table-sub-text">${escapeHtml(pl.league_label)} • ${escapeHtml(pl.contract_label || '$10.0M')}</div>
+                            <div class="table-sub-text">${escapeHtml(pl.league_label)} • ${escapeHtml(pl.contract_label || '$1.0M')}</div>
                         </td>
                         <td class="pick-num-cell">${escapeHtml(slotEntry.pick_label || ('R' + slotEntry.round))}</td>
                         <td><span class="slot-dot-filled" title="Locked In"></span></td>
@@ -669,7 +676,7 @@
         const openUserPositions = new Set((draftState.status && draftState.status.open_user_positions) || []);
         const isDraftComplete = Boolean(draftState.status && draftState.status.is_complete);
         const userBudget = (draftState.status && draftState.status.user_budget) || {};
-        const canAffordPick = userBudget.can_afford_pick !== false;
+        const remBudget = Number(userBudget.remaining_budget != null ? userBudget.remaining_budget : 0);
         const isUserTurnNow = Boolean(
             !isDraftComplete
             && !isBotSimulating
@@ -695,23 +702,25 @@
 
         tbody.innerHTML = items.map((p, idx) => {
             const posFull = !openUserPositions.has(p.pos_code);
-            const disabled = !isUserTurnNow || isSubmittingPick || posFull || !canAffordPick;
+            const playerCost = Number(p.contract_value || 1000000);
+            const overBudget = playerCost > remBudget;
+            const disabled = !isUserTurnNow || isSubmittingPick || posFull || overBudget;
             let btnLabel = 'Call Up';
             if (isDraftComplete) {
                 btnLabel = 'Done';
             } else if (!isUserTurnNow || isSubmittingPick) {
                 btnLabel = 'Wait...';
-            } else if (!canAffordPick) {
-                btnLabel = 'No Cap';
             } else if (posFull) {
                 btnLabel = 'Full';
+            } else if (overBudget) {
+                btnLabel = 'Over Cap';
             }
             return `
                 <tr>
                     <td class="rank-cell">${idx + 1}</td>
                     <td>
                         <div class="table-main-text">${escapeHtml(p.name)}</div>
-                        <div class="table-sub-text">${escapeHtml(p.nationality)} • ${escapeHtml(p.league_name)} • ${escapeHtml(p.contract_label || '$10.0M')}</div>
+                        <div class="table-sub-text">${escapeHtml(p.nationality)} • ${escapeHtml(p.league_name)} • ${escapeHtml(p.contract_label || '$1.0M')}</div>
                     </td>
                     <td><span class="pos-badge ${getPosBadgeClass(p.pos_code)}">${escapeHtml(p.pos_code)}</span></td>
                     <td>
@@ -795,7 +804,7 @@
                             ? ` ${botPicks.length} AI ${botPicks.length === 1 ? 'bot' : 'bots'} then drafted from ${Array.from(new Set(botPicks.map(bp => bp.player && bp.player.league_label).filter(Boolean))).join(', ')}.`
                             : '';
                         showBanner(
-                            `<strong>You drafted ${escapeHtml(picked.name)}</strong> (${escapeHtml(picked.pos_code)} • ${escapeHtml(picked.contract_label || '$10.0M')} • ${escapeHtml(remLabel)} budget left)!${escapeHtml(botSummary)}${completeSuffix}`,
+                            `<strong>You drafted ${escapeHtml(picked.name)}</strong> (${escapeHtml(picked.pos_code)} • ${escapeHtml(picked.contract_label || '$1.0M')} • ${escapeHtml(remLabel)} budget left)!${escapeHtml(botSummary)}${completeSuffix}`,
                             'info'
                         );
                     } else if (data.passed_pick) {

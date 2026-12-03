@@ -9,20 +9,25 @@ from sqlalchemy.orm.attributes import flag_modified
 from config import LEAGUES_FILE
 from constants import (
     BENCH_SLOTS_TEMPLATE,
+    CONTRACT_VALUE_RANGE_LABEL,
     CURATED_LEAGUE_PLAYERS,
     DEFAULT_BOT_TEAM_NAMES,
     DEFAULT_TEAM_BUDGET,
     FALLBACK_FIRST_DIVISION_LEAGUES,
     MAX_TEAM_BUDGET_MILLIONS,
+    MIN_PLAYER_CONTRACT_VALUE,
     MIN_TEAM_BUDGET_MILLIONS,
-    PLACEHOLDER_PLAYER_CONTRACT_LABEL,
-    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
     POSITION_CODE_MAP,
     ROSTER_SLOTS_TEMPLATE,
     TAXI_SLOTS_TEMPLATE,
 )
 from extensions import db
 from models import League
+from services.contract_service import (
+    CONTRACT_VALUATION_VERSION,
+    format_contract_value,
+    resolve_players_batch_contracts,
+)
 
 
 def format_budget_millions(amount: int | float | None) -> str:
@@ -54,7 +59,7 @@ def calculate_roster_spent_budget(team_roster: list[dict] | None) -> int:
     for slot_entry in team_roster:
         if isinstance(slot_entry, dict) and isinstance(slot_entry.get("player"), dict):
             pl = slot_entry["player"]
-            cost = int(pl.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
+            cost = int(pl.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
             spent += cost
     return spent
 
@@ -216,6 +221,133 @@ def build_league_teams(
     return teams
 
 
+def upgrade_draft_state_contracts(
+    draft_state: dict,
+    chosen_leagues: list[dict] | None,
+    total_teams: int = 8,
+) -> bool:
+    """Recompute player contract valuations across an existing draft_state (rosters, bench, taxi, picks, signings)."""
+    if not isinstance(draft_state, dict):
+        return False
+    if draft_state.get("contract_valuation_version") == CONTRACT_VALUATION_VERSION:
+        return False
+
+    from services.football_api import get_draft_pool_for_chosen_leagues
+
+    norm_leagues = normalize_chosen_leagues(chosen_leagues or draft_state.get("chosen_leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
+    league_ids = [str(lg["id"]) for lg in norm_leagues]
+    pool = get_draft_pool_for_chosen_leagues(norm_leagues, total_teams=max(2, total_teams))
+    value_by_pid: dict[str, int] = {
+        str(p["id"]): int(p["contract_value"])
+        for p in pool
+        if isinstance(p, dict) and p.get("id") is not None and p.get("contract_value") is not None
+    }
+
+    import unicodedata
+
+    def _strip_accents(s: str) -> str:
+        return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower().strip()
+
+    def _name_sig(name: str) -> tuple[str, str]:
+        cleaned = _strip_accents(name).replace(".", " ")
+        parts = [tok for tok in cleaned.split() if tok]
+        if not parts:
+            return ("", "")
+        if len(parts) == 1:
+            return ("", parts[0])
+        return (parts[0][0], parts[-1])
+
+    pool_by_sig: dict[tuple[str, str, str], int] = {}
+    for p in pool:
+        if isinstance(p, dict) and p.get("name") and p.get("contract_value") is not None:
+            f_init, surname = _name_sig(str(p["name"]))
+            sig_key = (str(p.get("league_id") or ""), f_init, surname)
+            if surname and sig_key not in pool_by_sig:
+                pool_by_sig[sig_key] = int(p["contract_value"])
+
+    extra_players: dict[str, dict] = {}
+
+    def _collect_missing(pl: dict | None) -> None:
+        if isinstance(pl, dict) and pl.get("id") is not None:
+            pid_s = str(pl["id"])
+            if pid_s in value_by_pid:
+                return
+            f_init, surname = _name_sig(str(pl.get("name") or ""))
+            sig_key = (str(pl.get("league_id") or ""), f_init, surname)
+            if surname and sig_key in pool_by_sig:
+                value_by_pid[pid_s] = pool_by_sig[sig_key]
+                return
+            if pid_s not in extra_players:
+                pl_copy = dict(pl)
+                try:
+                    if int(pl_copy["id"]) >= 1_000_000:
+                        pl_copy["is_synthetic"] = True
+                except (TypeError, ValueError):
+                    pass
+                extra_players[pid_s] = pl_copy
+
+    for bucket_name in ("rosters", "bench_rosters", "taxi_rosters"):
+        bucket = draft_state.get(bucket_name)
+        if isinstance(bucket, dict):
+            for slots in bucket.values():
+                if isinstance(slots, list):
+                    for s_entry in slots:
+                        if isinstance(s_entry, dict):
+                            _collect_missing(s_entry.get("player"))
+
+    for pk in (draft_state.get("picks") or []):
+        if isinstance(pk, dict):
+            _collect_missing(pk.get("player"))
+
+    for sg in (draft_state.get("post_draft_signings") or []):
+        if isinstance(sg, dict):
+            _collect_missing(sg.get("player"))
+
+    if extra_players:
+        resolved_extras = resolve_players_batch_contracts(
+            list(extra_players.values()),
+            league_ids=league_ids,
+            max_network_lookups=2,
+        )
+        for rp in resolved_extras:
+            if rp.get("id") is not None:
+                value_by_pid[str(rp["id"])] = int(rp["contract_value"])
+
+    def _apply_to_player(pl: dict | None) -> int | None:
+        if not isinstance(pl, dict) or pl.get("id") is None:
+            return None
+        v_i = int(value_by_pid.get(str(pl["id"]), MIN_PLAYER_CONTRACT_VALUE))
+        pl["contract_value"] = v_i
+        pl["contract_label"] = format_contract_value(v_i)
+        return v_i
+
+    for bucket_name in ("rosters", "bench_rosters", "taxi_rosters"):
+        bucket = draft_state.get(bucket_name)
+        if isinstance(bucket, dict):
+            for slots in bucket.values():
+                if isinstance(slots, list):
+                    for s_entry in slots:
+                        if isinstance(s_entry, dict) and isinstance(s_entry.get("player"), dict):
+                            _apply_to_player(s_entry["player"])
+
+    for pk in (draft_state.get("picks") or []):
+        if isinstance(pk, dict) and not pk.get("passed") and isinstance(pk.get("player"), dict):
+            v_i = _apply_to_player(pk["player"])
+            if v_i is not None:
+                pk["contract_value"] = v_i
+                pk["contract_label"] = format_contract_value(v_i)
+
+    for sg in (draft_state.get("post_draft_signings") or []):
+        if isinstance(sg, dict) and isinstance(sg.get("player"), dict):
+            v_i = _apply_to_player(sg["player"])
+            if v_i is not None:
+                sg["contract_value"] = v_i
+                sg["contract_label"] = format_contract_value(v_i)
+
+    draft_state["contract_valuation_version"] = CONTRACT_VALUATION_VERSION
+    return True
+
+
 def get_user_leagues(user) -> list[dict]:
     if not user or not getattr(user, "is_authenticated", False):
         return []
@@ -344,6 +476,12 @@ def get_user_leagues(user) -> list[dict]:
             draft_state = copy.deepcopy(json_ds if _ds_progress_key(json_ds) > _ds_progress_key(db_ds) else db_ds)
         else:
             draft_state = copy.deepcopy(db_ds or json_ds)
+
+        if isinstance(draft_state, dict) and draft_state.get("contract_valuation_version") != CONTRACT_VALUATION_VERSION:
+            if upgrade_draft_state_contracts(draft_state, chosen_leagues, total_teams=bot_count + 1):
+                db_updated = True
+                json_updated = True
+
         rosters_map = draft_state.get("rosters") if isinstance(draft_state, dict) else None
 
         raw_teams = dbl.teams or json_entry.get("teams")
@@ -353,6 +491,15 @@ def get_user_leagues(user) -> list[dict]:
                 teams = sync_teams_chosen_leagues(teams, chosen_leagues, team_budget=team_budget, rosters=rosters_map, draft_state=draft_state)
         else:
             teams = sync_teams_chosen_leagues(raw_teams, chosen_leagues, team_budget=team_budget, rosters=rosters_map, draft_state=draft_state)
+
+        if isinstance(draft_state, dict) and isinstance(draft_state.get("round_1_order"), list):
+            draft_state["round_1_order"] = sync_teams_chosen_leagues(
+                draft_state["round_1_order"],
+                chosen_leagues,
+                team_budget=team_budget,
+                rosters=rosters_map,
+                draft_state=draft_state,
+            )
 
         if (
             not dbl.user_team_name
@@ -447,8 +594,8 @@ def _normalize_slot_list(raw_slots, template: list[dict], user_picks_by_pid: dic
         player = None
         if raw_player:
             player = dict(raw_player)
-            player["contract_value"] = int(player.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
-            player["contract_label"] = player.get("contract_label") or format_budget_millions(player["contract_value"])
+            player["contract_value"] = int(player.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+            player["contract_label"] = player.get("contract_label") or format_contract_value(player["contract_value"])
 
         matched_pick = (user_picks_by_pid or {}).get(player.get("id")) if player else None
         round_num = (slot_entry.get("round") if isinstance(slot_entry, dict) else None) or (matched_pick.get("round") if matched_pick else None)
@@ -517,8 +664,10 @@ def build_user_team_view(league: dict | None) -> dict:
             "max_budget_label": format_budget_millions(max_budget),
             "spent_budget_label": format_budget_millions(0),
             "remaining_budget_label": format_budget_millions(max_budget),
-            "placeholder_contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-            "placeholder_contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+            "min_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+            "contract_range_label": CONTRACT_VALUE_RANGE_LABEL,
+            "placeholder_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+            "placeholder_contract_label": CONTRACT_VALUE_RANGE_LABEL,
             "user_player_ids": [],
             "league_taken_players": {},
         }
@@ -613,7 +762,7 @@ def build_user_team_view(league: dict | None) -> dict:
     )
     all_signed = [*drafted_players, *bench_players, *taxi_players]
     spent_budget = sum(
-        int((item["player"] or {}).get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
+        int((item["player"] or {}).get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
         for item in all_signed
     )
     remaining_budget = max(0, max_budget - spent_budget)
@@ -653,8 +802,10 @@ def build_user_team_view(league: dict | None) -> dict:
         "max_budget_label": format_budget_millions(max_budget),
         "spent_budget_label": format_budget_millions(spent_budget),
         "remaining_budget_label": format_budget_millions(remaining_budget),
-        "placeholder_contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-        "placeholder_contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+        "min_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+        "contract_range_label": CONTRACT_VALUE_RANGE_LABEL,
+        "placeholder_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+        "placeholder_contract_label": CONTRACT_VALUE_RANGE_LABEL,
         "user_player_ids": user_player_ids,
         "league_taken_players": league_taken_players,
     }
@@ -736,19 +887,6 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
             f"Your squad is completely full (Starting XI, {len(BENCH_SLOTS_TEMPLATE)}-player Bench, and {len(TAXI_SLOTS_TEMPLATE)}-player Taxi Squad).",
         )
 
-    # Check user's remaining budget across Starting XI + Bench + Taxi against the $10.0M placeholder contract value
-    max_budget = normalize_team_budget(active_league.get("team_budget"))
-    spent_budget = calculate_squad_spent_budget(draft_state, "user", rosters=rosters)
-    remaining_budget = max(0, max_budget - spent_budget)
-    contract_cost = PLACEHOLDER_PLAYER_CONTRACT_VALUE
-
-    if remaining_budget < contract_cost:
-        return (
-            None,
-            f"Insufficient available budget: {format_budget_millions(remaining_budget)} remaining, {PLACEHOLDER_PLAYER_CONTRACT_LABEL} contract required.",
-        )
-
-    # Enrich with curated stats/projection if known, keeping placeholder $10.0M contract value
     curated_match = None
     for lid, plist in CURATED_LEAGUE_PLAYERS.items():
         for cp in plist:
@@ -768,6 +906,39 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         or (curated_match.get("proj_pts") if curated_match else 0)
         or {"ATT": 210.0, "MID": 202.0, "DEF": 185.0, "GK": 176.0}.get(pos_code, 195.0)
     )
+
+    chosen_leagues = active_league.get("leagues") or []
+    eligible_league_ids = [str(lg.get("id")) for lg in chosen_leagues if isinstance(lg, dict) and lg.get("id")]
+    if eligible_league_ids:
+        from services.football_api import _ensure_league_bounds_initialized
+        _ensure_league_bounds_initialized(eligible_league_ids)
+
+    candidate_for_valuation = {
+        "id": player_id,
+        "name": display_name,
+        "position": pos_full,
+        "pos_code": pos_code,
+        "proj_pts": round(proj_pts, 1),
+    }
+    valued_player = resolve_players_batch_contracts(
+        [candidate_for_valuation],
+        league_ids=eligible_league_ids,
+        max_network_lookups=1,
+    )[0]
+    contract_cost = int(valued_player.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+    contract_label = format_contract_value(contract_cost)
+
+    # Check user's remaining budget across Starting XI + Bench + Taxi against the player's contract valuation
+    max_budget = normalize_team_budget(active_league.get("team_budget"))
+    spent_budget = calculate_squad_spent_budget(draft_state, "user", rosters=rosters)
+    remaining_budget = max(0, max_budget - spent_budget)
+
+    if remaining_budget < contract_cost:
+        return (
+            None,
+            f"Insufficient available budget: {format_budget_millions(remaining_budget)} remaining, {contract_label} contract required for {display_name}.",
+        )
+
     recruited_player = {
         "id": player_id,
         "name": display_name,
@@ -782,8 +953,8 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "league_name": raw_player.get("league_name") or "Post-Draft Call-Up",
         "league_label": raw_player.get("league_label") or "Recruited • Players Tab",
         "proj_pts": round(proj_pts, 1),
-        "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-        "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+        "contract_value": contract_cost,
+        "contract_label": contract_label,
     }
 
     open_slot["player"] = recruited_player
@@ -796,12 +967,11 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "team_id": "user",
         "team_name": active_league.get("user_team_name"),
         "slot_filled": open_slot.get("slot"),
-        "contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-        "contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+        "contract_value": contract_cost,
+        "contract_label": contract_label,
         "player": recruited_player,
     })
 
-    chosen_leagues = active_league.get("leagues") or []
     synced_teams = sync_teams_chosen_leagues(
         active_league.get("teams") or [],
         chosen_leagues,
@@ -845,4 +1015,56 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "slot_filled": open_slot.get("slot"),
         "team_summary": updated_summary,
     }, None
+
+
+def migrate_all_stored_leagues_contracts() -> int:
+    """Upgrade all existing leagues in SQLite and `leagues.json` to specification-based contract values."""
+    migrated_count = 0
+    all_leagues = load_leagues()
+    json_changed = False
+
+    for code, entry in list(all_leagues.items()):
+        if not isinstance(entry, dict):
+            continue
+        ds = entry.get("draft_state")
+        if isinstance(ds, dict) and ds.get("contract_valuation_version") != CONTRACT_VALUATION_VERSION:
+            chosen = normalize_chosen_leagues(entry.get("leagues") or ds.get("chosen_leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
+            bot_count = int(entry.get("bot_count") or 7)
+            team_budget = normalize_team_budget(entry.get("team_budget"))
+            if upgrade_draft_state_contracts(ds, chosen, total_teams=bot_count + 1):
+                rosters_map = ds.get("rosters") if isinstance(ds.get("rosters"), dict) else None
+                if isinstance(entry.get("teams"), list):
+                    entry["teams"] = sync_teams_chosen_leagues(entry["teams"], chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
+                if isinstance(ds.get("round_1_order"), list):
+                    ds["round_1_order"] = sync_teams_chosen_leagues(ds["round_1_order"], chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
+                json_changed = True
+                migrated_count += 1
+
+    db_changed = False
+    for dbl in League.query.all():
+        ds = copy.deepcopy(dbl.draft_state) if isinstance(dbl.draft_state, dict) else None
+        if isinstance(ds, dict) and ds.get("contract_valuation_version") != CONTRACT_VALUATION_VERSION:
+            chosen = normalize_chosen_leagues(dbl.football_leagues or ds.get("chosen_leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
+            bot_count = int(dbl.number_of_bots or 7)
+            team_budget = normalize_team_budget(dbl.team_budget)
+            if upgrade_draft_state_contracts(ds, chosen, total_teams=bot_count + 1):
+                rosters_map = ds.get("rosters") if isinstance(ds.get("rosters"), dict) else None
+                dbl.draft_state = copy.deepcopy(ds)
+                flag_modified(dbl, "draft_state")
+                if isinstance(dbl.teams, list):
+                    dbl.teams = sync_teams_chosen_leagues(dbl.teams, chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
+                    flag_modified(dbl, "teams")
+                db_changed = True
+                if str(dbl.code) in all_leagues and isinstance(all_leagues[str(dbl.code)], dict):
+                    all_leagues[str(dbl.code)]["draft_state"] = copy.deepcopy(ds)
+                    if isinstance(dbl.teams, list):
+                        all_leagues[str(dbl.code)]["teams"] = copy.deepcopy(dbl.teams)
+                    json_changed = True
+
+    if db_changed:
+        db.session.commit()
+    if json_changed:
+        save_leagues(all_leagues)
+    return migrated_count
+
 

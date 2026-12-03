@@ -108,7 +108,7 @@
                             <div>
                                 <h4 class="unified-section-title">Team Max Budget</h4>
                                 <p class="unified-section-desc">
-                                    Each club starts with a default <strong>$100M</strong> max budget (customizable below) available to recruit players in the draft or post-draft in the Players tab. Players currently use a <strong>$10.0M</strong> contract placeholder.
+                                    Each club starts with a default <strong>$100M</strong> max budget (customizable below) available to recruit players in the draft or post-draft in the Players tab. Player contracts scale from <strong>$1.0M – $100.0M</strong> ($0.1M increments) based on season performance.
                                 </p>
                             </div>
                         </div>
@@ -158,7 +158,7 @@
                                 <span class="preset-label">Quick Budgets:</span>
                                 <button type="button" class="preset-chip budget-preset-chip" data-budget="50">$50M</button>
                                 <button type="button" class="preset-chip budget-preset-chip preset-chip-accent" data-budget="100">$100M (Default)</button>
-                                <button type="button" class="preset-chip budget-preset-chip" data-budget="110">$110M (Full XI)</button>
+                                <button type="button" class="preset-chip budget-preset-chip" data-budget="110">$110M (Balanced XI)</button>
                                 <button type="button" class="preset-chip budget-preset-chip" data-budget="150">$150M</button>
                                 <button type="button" class="preset-chip budget-preset-chip" data-budget="200">$200M</button>
                             </div>
@@ -166,7 +166,7 @@
                             <div class="bot-breakdown-bar budget-breakdown-bar">
                                 <span>Every Team Receives <strong id="budgetSummaryAmountText">${{ team_budget_millions or 100 }}.0M</strong></span>
                                 <span class="breakdown-plus">&bull;</span>
-                                <span>Up to <strong id="budgetPlayersCapacityText">{{ ((team_budget_millions or 100) // 10) }}</strong> Signings @ $10.0M Placeholder</span>
+                                <span>Avg <strong id="budgetPlayersCapacityText">${{ "%.1f"|format((team_budget_millions or 100) / 11) }}M</strong> / XI Starter ($1.0M – $100.0M Contracts)</span>
                             </div>
                         </div>
                     </div>
@@ -554,7 +554,7 @@
                     budgetSummaryAmountText.textContent = formatMillionsLabel(millions);
                 }
                 if (budgetPlayersCapacityText) {
-                    budgetPlayersCapacityText.textContent = String(Math.floor(millions / 10));
+                    budgetPlayersCapacityText.textContent = `$${(millions / 11).toFixed(1)}M`;
                 }
                 if (teamsSectionBudgetEach) {
                     teamsSectionBudgetEach.textContent = formatMillionsLabel(millions);

@@ -5,15 +5,19 @@ from flask_security import current_user
 from sqlalchemy.orm.attributes import flag_modified
 
 from constants import (
+    CONTRACT_VALUE_RANGE_LABEL,
     DEFAULT_BOT_TEAM_NAMES,
     DEFAULT_TEAM_BUDGET,
     FALLBACK_FIRST_DIVISION_LEAGUES,
-    PLACEHOLDER_PLAYER_CONTRACT_LABEL,
-    PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+    MIN_PLAYER_CONTRACT_VALUE,
     ROSTER_SLOTS_TEMPLATE,
 )
 from extensions import db
 from models import League
+from services.contract_service import (
+    CONTRACT_VALUATION_VERSION,
+    format_contract_value,
+)
 from services.league_service import (
     build_league_teams,
     calculate_roster_spent_budget,
@@ -25,6 +29,7 @@ from services.league_service import (
     normalize_team_budget,
     save_leagues,
     sync_teams_chosen_leagues,
+    upgrade_draft_state_contracts,
 )
 
 
@@ -130,12 +135,24 @@ def choose_player_for_bot(
     if not open_positions:
         return None
 
+    open_slots_count = sum(1 for slot_entry in team_roster if slot_entry["player"] is None)
+
     affordable_players = available_players
     if remaining_budget is not None:
-        affordable_players = [
+        min_reserve = max(0, (open_slots_count - 1) * MIN_PLAYER_CONTRACT_VALUE)
+        max_this_pick = max(0, remaining_budget - min_reserve)
+        reserved_affordable = [
             p for p in available_players
-            if int(p.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE) <= remaining_budget
+            if p.get("pos_code") in open_positions
+            and int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= max_this_pick
         ]
+        if reserved_affordable:
+            affordable_players = reserved_affordable
+        else:
+            affordable_players = [
+                p for p in available_players
+                if int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= remaining_budget
+            ]
         if not affordable_players:
             return None
 
@@ -160,11 +177,19 @@ def choose_player_for_bot(
         if pl_lid in league_pick_counts:
             league_pick_counts[pl_lid] += 1
 
-    top_window = eligible_candidates[: min(18, len(eligible_candidates))]
-    best_candidate = max(
-        top_window,
-        key=lambda cand: float(cand.get("proj_pts") or 0.0) - (league_pick_counts.get(str(cand.get("league_id")), 0) * 3.5),
-    )
+    def _score_candidate(cand: dict) -> float:
+        base_pts = float(cand.get("proj_pts") or 0.0)
+        diversity_pen = league_pick_counts.get(str(cand.get("league_id")), 0) * 3.5
+        cap_pen = 0.0
+        if remaining_budget is not None and open_slots_count > 1:
+            cost = int(cand.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+            share = cost / max(1, remaining_budget)
+            if share > 0.45:
+                cap_pen = (share - 0.45) * 85.0
+        return base_pts - diversity_pen - cap_pen
+
+    top_window = eligible_candidates[: min(24, len(eligible_candidates))]
+    best_candidate = max(top_window, key=_score_candidate)
     return best_candidate
 
 
@@ -175,8 +200,8 @@ def record_pick_on_state(draft_state: dict, team: dict, player: dict, round_num:
         [{"slot": s["slot"], "pos_code": s["pos_code"], "player": None, "round": None, "pick_label": None, "acquired_via": None} for s in ROSTER_SLOTS_TEMPLATE],
     )
     enriched_player = dict(player)
-    enriched_player["contract_value"] = int(enriched_player.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
-    enriched_player["contract_label"] = enriched_player.get("contract_label") or format_budget_millions(enriched_player["contract_value"])
+    enriched_player["contract_value"] = int(enriched_player.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+    enriched_player["contract_label"] = enriched_player.get("contract_label") or format_contract_value(enriched_player["contract_value"])
 
     open_slot = find_open_slot_for_player(team_roster, enriched_player["pos_code"])
     if open_slot is None:
@@ -263,15 +288,17 @@ def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], cho
             allowed_lids = set(
                 str(lid) for lid in (on_clock_team.get("eligible_league_ids") or draft_state.get("chosen_league_ids") or [])
             )
+            open_pos_candidates = [
+                p for p in available
+                if str(p.get("league_id")) in allowed_lids and p.get("pos_code") in open_positions
+            ]
             has_affordable_option = any(
-                str(p.get("league_id")) in allowed_lids
-                and p.get("pos_code") in open_positions
-                and int(p.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE) <= rem_budget
-                for p in available
+                int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= rem_budget
+                for p in open_pos_candidates
             )
             if has_affordable_option:
                 break
-            reason = "Budget Cap Reached" if rem_budget < PLACEHOLDER_PLAYER_CONTRACT_VALUE else "Roster Full"
+            reason = "Budget Cap Reached" if open_pos_candidates else "Roster Full"
             record_passed_pick_on_state(draft_state, on_clock_team, round_num, pick_in_round, pick_label, pass_reason=reason)
             continue
 
@@ -284,7 +311,7 @@ def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], cho
             remaining_budget=rem_budget,
         )
         if not chosen_player:
-            reason = "Budget Cap Reached" if rem_budget < PLACEHOLDER_PLAYER_CONTRACT_VALUE else "Roster Full"
+            reason = "Budget Cap Reached" if open_positions else "Roster Full"
             record_passed_pick_on_state(draft_state, on_clock_team, round_num, pick_in_round, pick_label, pass_reason=reason)
             new_bot_picks.append(draft_state["picks"][-1])
             continue
@@ -361,6 +388,11 @@ def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_
         cloned["chosen_leagues"] = chosen_leagues
         cloned["chosen_league_ids"] = chosen_league_ids
         cloned["team_budget"] = team_budget
+        migrated = upgrade_draft_state_contracts(
+            cloned,
+            chosen_leagues,
+            total_teams=len(round_1_order),
+        )
         cloned["round_1_order"] = build_round_1_draft_order(
             teams,
             chosen_leagues,
@@ -368,6 +400,8 @@ def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_
             rosters=cloned.get("rosters"),
             draft_state=cloned,
         )
+        if migrated and league_config.get("code") and str(league_config.get("code")) != "DEMO":
+            save_league_draft_state(str(league_config.get("code")), cloned)
         return cloned
 
     empty_rosters = build_empty_rosters(round_1_order)
@@ -385,6 +419,7 @@ def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_
         "post_draft_signings": [],
         "rosters": empty_rosters,
         "is_complete": False,
+        "contract_valuation_version": CONTRACT_VALUATION_VERSION,
     }
 
     # Run opening bot picks before the user's first turn so bots immediately draft from chosen leagues
@@ -475,8 +510,8 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
     for p in player_pool:
         if p["id"] not in taken_ids:
             enriched_p = dict(p)
-            enriched_p["contract_value"] = int(enriched_p.get("contract_value") or PLACEHOLDER_PLAYER_CONTRACT_VALUE)
-            enriched_p["contract_label"] = enriched_p.get("contract_label") or PLACEHOLDER_PLAYER_CONTRACT_LABEL
+            enriched_p["contract_value"] = int(enriched_p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
+            enriched_p["contract_label"] = enriched_p.get("contract_label") or format_contract_value(enriched_p["contract_value"])
             available_players.append(enriched_p)
 
     round_1_order = draft_state["round_1_order"]
@@ -545,6 +580,19 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
     user_spent_b = calculate_squad_spent_budget(draft_state, "user")
     user_rem_b = max(0, user_max_b - user_spent_b)
 
+    allowed_user_lids = {
+        str(lid)
+        for lid in ((user_team_obj.get("eligible_league_ids") if user_team_obj else None) or draft_state.get("chosen_league_ids") or [])
+    }
+    eligible_open_costs = [
+        int(p["contract_value"])
+        for p in available_players
+        if p.get("pos_code") in open_user_positions
+        and (not allowed_user_lids or str(p.get("league_id")) in allowed_user_lids)
+    ]
+    min_available_contract = min(eligible_open_costs) if eligible_open_costs else MIN_PLAYER_CONTRACT_VALUE
+    can_afford_pick = (user_rem_b >= min_available_contract) if eligible_open_costs else (user_rem_b >= MIN_PLAYER_CONTRACT_VALUE)
+
     return {
         "league": {
             "code": active_league.get("code"),
@@ -554,8 +602,10 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
             "total_teams": total_teams,
             "team_budget": team_budget,
             "team_budget_label": format_budget_millions(team_budget),
-            "placeholder_contract_value": PLACEHOLDER_PLAYER_CONTRACT_VALUE,
-            "placeholder_contract_label": PLACEHOLDER_PLAYER_CONTRACT_LABEL,
+            "min_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+            "contract_range_label": CONTRACT_VALUE_RANGE_LABEL,
+            "placeholder_contract_value": MIN_PLAYER_CONTRACT_VALUE,
+            "placeholder_contract_label": CONTRACT_VALUE_RANGE_LABEL,
             "chosen_leagues": draft_state["chosen_leagues"],
             "eligible_league_ids": draft_state["chosen_league_ids"],
             "teams": round_1_order,
@@ -580,7 +630,8 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
                 "max_budget_label": format_budget_millions(user_max_b),
                 "spent_budget_label": format_budget_millions(user_spent_b),
                 "remaining_budget_label": format_budget_millions(user_rem_b),
-                "can_afford_pick": user_rem_b >= PLACEHOLDER_PLAYER_CONTRACT_VALUE,
+                "min_available_contract": min_available_contract,
+                "can_afford_pick": can_afford_pick,
             },
         },
         "current_round_board": current_round_board,

@@ -20,8 +20,8 @@
     const csrfMeta = document.querySelector('meta[name="csrf-token"]');
     const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
-    const PLACEHOLDER_CONTRACT_VALUE = '$10.0M';
-    const PLACEHOLDER_CONTRACT_AMOUNT = 10000000;
+    const DEFAULT_MIN_CONTRACT_LABEL = '$1.0M';
+    const DEFAULT_MIN_CONTRACT_AMOUNT = 1000000;
     let activeFilter = 'all';
     let selectedPlayerId = currentPlayers.length > 0 ? currentPlayers[0].id : null;
     let isRecruitingPlayer = false;
@@ -134,7 +134,8 @@
 
         if (remEl && summary.remaining_budget_label) {
             remEl.textContent = summary.remaining_budget_label;
-            remEl.style.color = (summary.remaining_budget >= (summary.placeholder_contract_value || PLACEHOLDER_CONTRACT_AMOUNT))
+            const minContract = Number(summary.min_contract_value || summary.placeholder_contract_value || DEFAULT_MIN_CONTRACT_AMOUNT);
+            remEl.style.color = (Number(summary.remaining_budget || 0) >= minContract)
                 ? '#5ef27e'
                 : '#ff6961';
         }
@@ -174,7 +175,8 @@
 
     function getRecruitActionState(player) {
         const posMeta = getPositionMeta(player.pos_code || player.position);
-        const contractLabel = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+        const reqCost = Number(player.contract_value || DEFAULT_MIN_CONTRACT_AMOUNT);
+        const contractLabel = player.contract_label || DEFAULT_MIN_CONTRACT_LABEL;
         const summary = (teamContext && teamContext.summary) || null;
 
         if (!teamContext || !teamContext.league_code || !summary) {
@@ -227,13 +229,12 @@
             };
         }
 
-        const reqCost = Number(summary.placeholder_contract_value || PLACEHOLDER_CONTRACT_AMOUNT);
         if (Number(summary.remaining_budget || 0) < reqCost) {
             return {
                 disabled: true,
-                label: `No Budget (${summary.remaining_budget_label || '$0.0M'})`,
+                label: `Over Budget (${contractLabel})`,
                 stateClass: 'is-locked',
-                title: `Insufficient budget: ${summary.remaining_budget_label || '$0.0M'} left, ${contractLabel} required.`,
+                title: `Insufficient budget: ${summary.remaining_budget_label || '$0.0M'} left, ${contractLabel} contract required.`,
             };
         }
 
@@ -293,7 +294,7 @@
                 const rp = data.recruited_player;
                 const remLabel = (teamContext.summary && teamContext.summary.remaining_budget_label) || '';
                 showRecruitFeedback(
-                    `<strong>Recruited ${escapeHtml(rp.name)}</strong> into slot <strong>${escapeHtml(data.slot_filled || rp.pos_code)}</strong> for <strong>${escapeHtml(rp.contract_label || PLACEHOLDER_CONTRACT_VALUE)}</strong>! Remaining budget: <strong>${escapeHtml(remLabel)}</strong>. <a href="/team" style="text-decoration: underline; font-weight: 700; margin-left: 0.35rem;">View Starting XI &rarr;</a>`,
+                    `<strong>Recruited ${escapeHtml(rp.name)}</strong> into slot <strong>${escapeHtml(data.slot_filled || rp.pos_code)}</strong> for <strong>${escapeHtml(rp.contract_label || DEFAULT_MIN_CONTRACT_LABEL)}</strong>! Remaining budget: <strong>${escapeHtml(remLabel)}</strong>. <a href="/team" style="text-decoration: underline; font-weight: 700; margin-left: 0.35rem;">View Starting XI &rarr;</a>`,
                     'success'
                 );
             }
@@ -319,7 +320,7 @@
         const isPinned = shortlist.has(player.id);
         const ageDisplay = player.age ? `${player.age} yrs` : 'N/A';
         const natDisplay = player.nationality || 'International';
-        const contractDisplay = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+        const contractDisplay = player.contract_label || DEFAULT_MIN_CONTRACT_LABEL;
         const recruitState = getRecruitActionState(player);
 
         spotlightCard.className = `spotlight-dossier-card ${posMeta.theme}`;
@@ -420,7 +421,7 @@
             const displayName = player.name || fullName;
             const isSelected = player.id === selectedPlayerId;
             const isPinned = shortlist.has(player.id);
-            const contractDisplay = player.contract_label || PLACEHOLDER_CONTRACT_VALUE;
+            const contractDisplay = player.contract_label || DEFAULT_MIN_CONTRACT_LABEL;
             const recruitState = getRecruitActionState(player);
 
             return `

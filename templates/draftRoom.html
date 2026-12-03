@@ -39,7 +39,7 @@
 
                 <!-- Chosen Leagues Access Bar -->
                 <div class="chosen-leagues-banner">
-                    <span class="chosen-leagues-label">Shared Draft Pool ({{ chosen_leagues|length }} Chosen {{ 'League' if chosen_leagues|length == 1 else 'Leagues' }} &bull; {{ draft_payload.league.placeholder_contract_label }} Placeholder Contract):</span>
+                    <span class="chosen-leagues-label">Shared Draft Pool ({{ chosen_leagues|length }} Chosen {{ 'League' if chosen_leagues|length == 1 else 'Leagues' }} &bull; {{ draft_payload.league.contract_range_label }} Contracts):</span>
                     <div class="chosen-leagues-pills" id="chosenLeaguesBannerPills">
                         {% for lg in chosen_leagues %}
                             <span class="chosen-league-pill" data-league-id="{{ lg.id }}">
@@ -213,7 +213,7 @@
                                     </td>
                                     {% if row.pick and row.pick.player %}
                                         <td class="player-picked-cell">
-                                            <div>{{ row.pick.player.name }} <span class="contract-inline-badge">{{ row.pick.player.contract_label or '$10.0M' }}</span></div>
+                                            <div>{{ row.pick.player.name }} <span class="contract-inline-badge">{{ row.pick.player.contract_label or '$1.0M' }}</span></div>
                                             <div class="table-sub-text">{{ row.pick.player.role }}</div>
                                         </td>
                                         <td><span class="status-pill status-locked">Locked In</span></td>
@@ -243,7 +243,7 @@
                         <div>
                             <span class="card-tag tag-purple">Scouting Pool &bull; <span id="availableCountText">{{ draft_payload.available_players|length }}</span> Available</span>
                             <h3>Available Players</h3>
-                            <p>Undrafted talent from your league's chosen first-division player pools ({{ draft_payload.league.placeholder_contract_label }} contract placeholder per player).</p>
+                            <p>Undrafted talent from your league's chosen first-division player pools ({{ draft_payload.league.contract_range_label }} performance-based contracts).</p>
                         </div>
                         <div class="filter-pills-group" id="posFilterGroup">
                             <button type="button" class="filter-pill active" data-pos="ALL">All</button>
@@ -387,6 +387,6 @@
         {{ draft_payload | tojson }}
     </script>
 
-    <script src="{{ url_for('static', filename='js/draftRoom.js', v='3') }}"></script>
+    <script src="{{ url_for('static', filename='js/draftRoom.js', v='4') }}"></script>
 </body>
 </html>
