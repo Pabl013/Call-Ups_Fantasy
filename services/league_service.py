@@ -1438,7 +1438,87 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
     }, None
 
 def update_team_customization(league_code, user, new_name, new_color):
-
     # Validate customization values
-    new_name = new_name.strip()
-    new_color = new_color.strip().lower()
+    new_name = (new_name or "").strip()
+    new_color = (new_color or "").strip().lower()
+    requested_code = str(league_code or "").strip()
+
+    if not new_name:
+        return "Please enter a team name."
+
+    if len(new_name) > 100:
+        return "Team name cannot exceed 100 characters."
+
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", new_color):
+        return "Please select a valid logo color."
+
+    if not requested_code:
+        return "League not found."
+
+    # Load existing user leagues first (ensures DB/JSON codes are synced)
+    user_leagues = get_user_leagues(user)
+    active_league = next(
+        (lg for lg in user_leagues if str(lg.get("code")) == requested_code),
+        None,
+    )
+    if active_league is None:
+        return "League not found."
+
+    league = (
+        League.query.filter_by(code=requested_code, creator_id=user.id).first()
+        or (League.query.filter_by(id=active_league.get("id"), creator_id=user.id).first() if active_league.get("id") else None)
+    )
+    if league is None:
+        return "League not found."
+
+    teams = copy.deepcopy(active_league.get("teams") or [])
+    user_team = next(
+        (team for team in teams if isinstance(team, dict) and (team.get("id") == "user" or team.get("is_user"))),
+        None,
+    )
+    if user_team is None:
+        return "Team not found."
+
+    # Update team customization
+    user_team["name"] = new_name
+    user_team["logo_color"] = new_color
+
+    # Keep draft_state team metadata in sync if a draft exists
+    draft_state = copy.deepcopy(active_league.get("draft_state")) if isinstance(active_league.get("draft_state"), dict) else None
+    if isinstance(draft_state, dict):
+        for order_team in (draft_state.get("round_1_order") or []):
+            if isinstance(order_team, dict) and (order_team.get("id") == "user" or order_team.get("is_user")):
+                order_team["name"] = new_name
+                order_team["logo_color"] = new_color
+        for pk in (draft_state.get("picks") or []):
+            if isinstance(pk, dict) and (pk.get("team_id") == "user" or pk.get("is_user")):
+                pk["team_name"] = new_name
+        for sg in (draft_state.get("post_draft_signings") or []):
+            if isinstance(sg, dict) and sg.get("team_id") == "user":
+                sg["team_name"] = new_name
+
+    # Save changes to SQLite
+    league.user_team_name = new_name
+    league.teams = teams
+    flag_modified(league, "teams")
+    if draft_state is not None:
+        league.draft_state = draft_state
+        flag_modified(league, "draft_state")
+
+    db.session.commit()
+
+    # Synchronize changes with leagues.json
+    all_leagues = load_leagues()
+    if requested_code in all_leagues and isinstance(all_leagues[requested_code], dict):
+        all_leagues[requested_code]["user_team_name"] = new_name
+        all_leagues[requested_code]["teams"] = copy.deepcopy(teams)
+        bot_names = all_leagues[requested_code].get("bot_team_names") or []
+        if isinstance(bot_names, list):
+            all_leagues[requested_code]["team_names"] = [new_name, *bot_names]
+        if draft_state is not None:
+            all_leagues[requested_code]["draft_state"] = copy.deepcopy(draft_state)
+        save_leagues(all_leagues)
+
+    get_user_leagues(user)
+    return None
+
