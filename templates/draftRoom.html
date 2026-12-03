@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,6 +16,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/draftRoom.css', v='3') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     <!-- Navigation Bar -->
@@ -55,6 +57,7 @@
                     <div class="draft-league-switcher">
                         <span class="switcher-label">Switch Active League:</span>
                         {% for lg_item in user_leagues %}
+                            <!-- Collects user form input. -->
                             <form action="{{ url_for('select_league', league_code=lg_item.code) }}" method="POST" style="display: inline;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="next" value="draft">
@@ -380,6 +383,7 @@
         </div>
     </main>
 
+<!-- Contains the page footer. -->
 <footer style="text-align: center; padding: 25px;">
     <p>&copy; 2026 Call-Ups Fantasy</p>
 

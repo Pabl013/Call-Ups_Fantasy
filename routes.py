@@ -1,3 +1,4 @@
+# Defines application routes and request handlers.
 import requests
 from flask import (
     Flask,
@@ -57,25 +58,25 @@ from services.league_service import (
     update_team_customization,
 )
 
-# ---------------------------------------------------------------------------
-# Public & Auth Redirect Routes
-# ---------------------------------------------------------------------------
+# Public & Auth Redirect Routes:
 
+# Handles landing page.
 def landingPage():
     return render_template("index.html")
 
 
+# Handles register redirect.
 def register_redirect():
     return redirect(url_for("security.register"))
 
 
-# ---------------------------------------------------------------------------
-# Dashboard, Team & Player Scouting Routes
-# ---------------------------------------------------------------------------
+# Dashboard, Team & Player Scouting Routes:
 
+# Handles index page
 @auth_required()
 def index():
     search_query = (request.values.get("q") or request.values.get("player_name") or "").strip()
+    # This runs when a search query has been entered.
     if search_query:
         return redirect(url_for("players_page", q=search_query))
 
@@ -90,6 +91,7 @@ def index():
         active_tab="dashboard",
     )
 
+# Handles team page
 @auth_required()
 def team_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
@@ -100,6 +102,7 @@ def team_page():
     # Retrieve the user's team customization
     user_team = None
 
+    # This runs when an active league is selected.
     if active_league:
         user_team = next(
             (team for team in active_league["teams"]
@@ -117,6 +120,7 @@ def team_page():
         active_tab="team",
     )
 
+# Handles players page
 @auth_required()
 def players_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
@@ -128,6 +132,7 @@ def players_page():
 
     chosen_lids = active_league.get("eligible_league_ids") if active_league else None
 
+    # This runs when a search query has been entered.
     if search_query:
         try:
             players = playerRequest(search_query, chosen_league_ids=chosen_lids)
@@ -147,10 +152,11 @@ def players_page():
         active_tab="players",
     )
 
-
+# Handles api player search
 @auth_required()
 def api_player_search():
     search_query = (request.args.get("q") or "").strip()
+    # This runs when no search query has been entered.
     if not search_query:
         return jsonify({"error": "Please enter a player name to search.", "players": []}), 400
     active_league, _ = resolve_user_active_league(current_user)
@@ -164,6 +170,7 @@ def api_player_search():
         return jsonify({"error": "Unable to reach the API-Football service right now.", "players": []}), 502
 
 
+# Handles api recruit player
 @auth_required()
 def api_recruit_player():
     active_league, _ = resolve_user_active_league(current_user)
@@ -175,6 +182,7 @@ def api_recruit_player():
         return jsonify({"error": "Please create or select an active league before recruiting players."}), 400
 
     result, err_msg = recruit_player_to_user_team(requested_code, current_user, raw_player)
+    # This runs when an error message.
     if err_msg:
         refreshed_league, _ = resolve_user_active_league(current_user)
         return jsonify({
@@ -184,7 +192,7 @@ def api_recruit_player():
 
     return jsonify(result)
 
-
+# Handles api lock player match
 @auth_required()
 def api_lock_player_match():
     active_league, _ = resolve_user_active_league(current_user)
@@ -195,6 +203,7 @@ def api_lock_player_match():
 
     if not requested_code:
         return jsonify({"error": "No active league selected."}), 400
+    # This runs when a player identifier is missing or empty.
     if raw_pid is None or not match_key:
         return jsonify({"error": "Missing player or match selection."}), 400
 
@@ -204,11 +213,12 @@ def api_lock_player_match():
         return jsonify({"error": "Invalid player ID."}), 400
 
     result, err_msg = lock_user_player_match(requested_code, current_user, target_pid, match_key)
+    # This runs when an error message.
     if err_msg:
         return jsonify({"error": err_msg}), 400
     return jsonify(result)
 
-
+# Handles api manage squad player
 @auth_required()
 def api_manage_squad_player():
     active_league, _ = resolve_user_active_league(current_user)
@@ -220,6 +230,7 @@ def api_manage_squad_player():
 
     if not requested_code:
         return jsonify({"error": "No active league selected."}), 400
+    # This runs when a player identifier is missing or empty.
     if raw_pid is None or not action:
         return jsonify({"error": "Missing player or action selection."}), 400
 
@@ -235,15 +246,15 @@ def api_manage_squad_player():
         action,
         source_slot_name=slot_name,
     )
+    # This runs when an error message.
     if err_msg:
         return jsonify({"error": err_msg}), 400
     return jsonify(result)
 
 
-# ---------------------------------------------------------------------------
 # League Management Routes
-# ---------------------------------------------------------------------------
 
+# Handles leagues page
 @auth_required()
 def leagues_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
@@ -266,11 +277,12 @@ def leagues_page():
         active_tab="leagues",
     )
 
-
+# Handles which league should be active
 @auth_required()
 def select_league(league_code):
     user_leagues = get_user_leagues(current_user)
     chosen = next((lg for lg in user_leagues if str(lg["code"]) == str(league_code)), None)
+    # This runs when chosen.
     if chosen:
         session["active_league_code"] = chosen["code"]
         session.pop("league_config", None)
@@ -279,19 +291,23 @@ def select_league(league_code):
         flash("Could not find that league under your account.", "error")
 
     next_page = (request.form.get("next") or request.args.get("next") or "").strip().lower()
+    # This runs when next page equals 'draft'.
     if next_page == "draft":
         return redirect(url_for("draftRoom"))
     if next_page == "team":
         return redirect(url_for("team_page"))
+    # This runs when next page equals 'leagues'.
     if next_page == "leagues":
         return redirect(url_for("leagues_page"))
+    # This runs when next page equals 'players'.
     if next_page == "players":
         return redirect(url_for("players_page"))
+    # This runs when next page equals 'trade'.
     if next_page == "trade":
         return redirect(url_for("trade"))
     return redirect(url_for("index"))
 
-
+# Handles new league creation
 @auth_required()
 def new_league():
     available_leagues = get_first_division_leagues()
@@ -303,6 +319,7 @@ def new_league():
     user_team_name = ""
     bot_team_names = list(DEFAULT_BOT_TEAM_NAMES)
 
+    # This runs when request.method equals 'post'.
     if request.method == "POST":
         league_name = (request.form.get("league_name") or "").strip()
         user_team_name = (request.form.get("user_team_name") or "").strip()
@@ -323,11 +340,13 @@ def new_league():
         errors = []
         if not league_name:
             errors.append("Please enter a name for your league.")
+        # This runs when the number of league name is greater than 100.
         elif len(league_name) > 100:
             errors.append("League name must be 100 characters or fewer.")
 
         if not user_team_name:
             errors.append("Please enter a name for your team.")
+        # This runs when the number of user team name is greater than 100.
         elif len(user_team_name) > 100:
             errors.append("Your team name must be 100 characters or fewer.")
 
@@ -340,6 +359,7 @@ def new_league():
         except ValueError:
             errors.append("Please enter a valid number of bots between 1 and 15.")
 
+        # This runs when raw budget millions.
         if raw_budget_millions:
             try:
                 budget_val = int(round(float(raw_budget_millions)))
@@ -354,11 +374,12 @@ def new_league():
                     f"Please enter a valid team budget in millions (between {MIN_TEAM_BUDGET_MILLIONS} and {MAX_TEAM_BUDGET_MILLIONS})."
                 )
 
-        # Collect and validate names for every bot team (1 .. bot_count)
+        # Collect and validate names for every bot team
         cleaned_bot_names = []
         for i in range(bot_count):
             default_name = DEFAULT_BOT_TEAM_NAMES[i % len(DEFAULT_BOT_TEAM_NAMES)]
             val = ""
+            # This runs when i is less than the number of raw bot team names.
             if i < len(raw_bot_team_names):
                 val = (raw_bot_team_names[i] or "").strip()
             if not val:
@@ -366,6 +387,7 @@ def new_league():
             cleaned_bot_names.append(val or default_name)
 
         bot_team_names = cleaned_bot_names
+        # This runs when any((the number of name is greater than 100 for name is included in bot team names)).
         if any(len(name) > 100 for name in bot_team_names):
             errors.append("Each bot team name must be 100 characters or fewer.")
 
@@ -374,6 +396,7 @@ def new_league():
         else:
             selected_league_ids = valid_selected_ids
 
+        # This runs when errors.
         if errors:
             for err in errors:
                 flash(err, "error")
@@ -459,10 +482,9 @@ def new_league():
     )
 
 
-# ---------------------------------------------------------------------------
-# Draft Room & Draft API Routes
-# ---------------------------------------------------------------------------
+# Draft Room & Draft API Routes:
 
+# Handles draft room page
 def draftRoom():
     active_league, user_leagues = resolve_active_league_for_draft()
     chosen_leagues = active_league["leagues"]
@@ -480,6 +502,7 @@ def draftRoom():
     )
 
 
+# Handles api draft pick action
 def api_draft_pick():
     active_league, _ = resolve_active_league_for_draft()
     chosen_leagues = active_league["leagues"]
@@ -487,6 +510,7 @@ def api_draft_pick():
     player_pool = get_draft_pool_for_chosen_leagues(chosen_leagues, total_teams=total_teams)
     draft_state = get_or_init_draft_state(active_league, player_pool)
 
+    # This runs when the draft state.get('is complete').
     if draft_state.get("is_complete"):
         return jsonify({"error": "The draft is already complete.", "draft": build_draft_payload(active_league, draft_state, player_pool)}), 400
 
@@ -504,6 +528,7 @@ def api_draft_pick():
         save_league_draft_state(str(active_league.get("code") or ""), draft_state)
         return jsonify({"draft": build_draft_payload(active_league, draft_state, player_pool)})
 
+    # This runs when pass pick.
     if pass_pick:
         record_passed_pick_on_state(
             draft_state,
@@ -559,6 +584,7 @@ def api_draft_pick():
                 "bot_picks": bot_picks,
                 "draft": build_draft_payload(active_league, draft_state, player_pool),
             })
+    # This runs when requested player id is available.
     elif requested_player_id is not None:
         try:
             target_pid = int(requested_player_id)
@@ -594,6 +620,7 @@ def api_draft_pick():
     })
 
 
+# Handles api draft reset.
 def api_draft_reset():
     active_league, _ = resolve_active_league_for_draft()
     chosen_leagues = active_league["leagues"]
@@ -604,6 +631,7 @@ def api_draft_reset():
         "draft": build_draft_payload(active_league, draft_state, player_pool),
     })
 
+# Handles the trade page
 @auth_required()
 def trade():
     active_league, user_leagues = resolve_user_active_league(current_user)
@@ -623,6 +651,7 @@ def trade():
 
 
 @auth_required()
+# Handles api finalize trade.
 def api_finalize_trade():
     active_league, _ = resolve_user_active_league(current_user)
     payload = request.get_json(silent=True) or {}
@@ -633,6 +662,7 @@ def api_finalize_trade():
     partner_team_id = str(payload.get("partner_team_id") or "").strip()
     left_player_ids = payload.get("left_player_ids")
     right_player_ids = payload.get("right_player_ids")
+    # on the right side selection has the expected list format.
     if not isinstance(left_player_ids, list) or not isinstance(right_player_ids, list):
         return jsonify({"error": "Invalid trade player selection."}), 400
 
@@ -643,6 +673,7 @@ def api_finalize_trade():
         left_player_ids,
         right_player_ids,
     )
+    # This runs when an error message occurs
     if err_msg:
         refreshed_league, _ = resolve_user_active_league(current_user)
         return jsonify({
@@ -658,17 +689,21 @@ def api_finalize_trade():
     return jsonify(result)
 
 
+# Handles page not found.
 def page_not_found(error):
     return render_template("404.html"), 404
 
+# Handles privacy policy.
 def privacy_policy():
     return render_template("privacy.html")
 
 
+# Handles terms of service.
 def terms_of_service():
     return render_template("terms.html")
 
 @auth_required()
+# Handles customize team.
 def customize_team():
 
     league_code = request.form.get("league_code", "")
@@ -682,6 +717,7 @@ def customize_team():
         new_color
     )
 
+    # This runs when error.
     if error:
         flash(error, "error")
     else:
@@ -689,10 +725,9 @@ def customize_team():
 
     return redirect(url_for("team_page", league=league_code))
 
-# ---------------------------------------------------------------------------
 # Route Registration
-# ---------------------------------------------------------------------------
 
+# Handles register routes.
 def register_routes(app: Flask) -> None:
     """Attach all application URL rules to the Flask app instance."""
     # Public & Auth Redirects

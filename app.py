@@ -9,6 +9,7 @@ from routes import register_routes
 user_datastore = SQLAlchemyUserDatastore(db, User, Role)
 
 
+# Creates app
 def create_app() -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -28,5 +29,6 @@ def create_app() -> Flask:
 app = create_app()
 
 
+# This runs only when the application is launched directly rather than imported.
 if __name__ == "__main__":
     app.run(debug=True)

@@ -1,3 +1,5 @@
+// Handles team customization modal behavior.
+// Initializes page behavior.
 document.addEventListener("DOMContentLoaded", function () {
     const settingsButtons = document.querySelectorAll(".team-settings-btn");
 
@@ -31,6 +33,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (!form || !nameInput || !logoPreview || !colorInput) return;
 
+        // Handles close modal.
         function closeModal() {
             if (typeof modal.close === "function") {
                 modal.close();

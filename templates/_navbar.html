@@ -1,3 +1,5 @@
+<!-- Renders the page layout and user interface. -->
+<!-- Contains site navigation. -->
 <nav class="navbar" id="navbar">
     <div class="glass">
         <div class="container container-sm flex justify-between items-center">
@@ -24,6 +26,7 @@
                     <span class="nav-user-handle">
                         @{{ current_user.username }}
                     </span>
+                   <!-- Collects user form input. -->
                    <form action="{{ url_for('security.logout') }}" method="POST" style="margin: 0;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 

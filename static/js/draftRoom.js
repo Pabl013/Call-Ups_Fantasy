@@ -1,3 +1,4 @@
+// Controls draft room interaction and bot selections.
 (function () {
     const payloadEl = document.getElementById('initialDraftPayload');
     if (!payloadEl) return;
@@ -29,6 +30,7 @@
     const watchlistIds = [];
     const watchlistStorageKey = `callups_watchlist_${(draftState.league && draftState.league.code) || 'default'}`;
 
+    // Handles init watchlist.
     function initWatchlist() {
         try {
             const saved = JSON.parse(localStorage.getItem(watchlistStorageKey) || 'null');
@@ -60,6 +62,7 @@
         }
     }
 
+    // Handles save watchlist.
     function saveWatchlist() {
         try {
             localStorage.setItem(watchlistStorageKey, JSON.stringify(watchlistIds));
@@ -68,6 +71,7 @@
         }
     }
 
+    // Handles escape html.
     function escapeHtml(value) {
         if (value === null || value === undefined) return '';
         return String(value)
@@ -78,11 +82,13 @@
             .replace(/'/g, '&#039;');
     }
 
+    // Handles format millions.
     function formatMillions(amount) {
         const val = Number(amount || 0);
         return `$${(val / 1000000).toFixed(1)}M`;
     }
 
+    // Handles get pos badge class.
     function getPosBadgeClass(posCode) {
         switch (posCode) {
             case 'ATT':
@@ -98,6 +104,7 @@
         }
     }
 
+    // Handles show banner.
     function showBanner(message, type = 'info') {
         const banner = document.getElementById('draftAlertBanner');
         if (!banner) return;
@@ -106,6 +113,7 @@
         banner.style.display = 'block';
     }
 
+    // Handles show toast.
     function showToast(htmlContent, variant = 'your-turn', { showSkip = false, autoHideMs = 0 } = {}) {
         const toast = document.getElementById('draftLiveToast');
         if (!toast) return;
@@ -134,6 +142,7 @@
         }
     }
 
+    // Handles clear bot sim timer.
     function clearBotSimTimer() {
         if (botSimTimer) {
             clearInterval(botSimTimer);
@@ -143,11 +152,13 @@
         isBotSimulating = false;
     }
 
+    // Handles build stepped draft view.
     function buildSteppedDraftView(finalDraft, prevAvailPlayers, simPickIndex) {
         const baseTeams = (finalDraft.league && finalDraft.league.teams) || [];
         const totalTeams = baseTeams.length || 1;
         const totalRounds = (finalDraft.status && finalDraft.status.total_rounds) || 11;
         const totalPicks = (finalDraft.status && finalDraft.status.total_picks) || (totalTeams * totalRounds);
+        // Handles visible picks.
         const visiblePicks = ((finalDraft.all_picks) || []).filter(pk => Number(pk.overall_pick) <= simPickIndex);
         const visiblePickLabels = new Set(visiblePicks.map(pk => String(pk.pick_label)));
         const takenPlayerIds = new Set(
@@ -257,6 +268,7 @@
         };
     }
 
+    // Handles get board rows for round.
     function getBoardRowsForRound(roundNum) {
         const teams = (draftState.league && draftState.league.teams) || [];
         const totalTeams = teams.length;
@@ -311,6 +323,7 @@
         return rows;
     }
 
+    // Handles render status table.
     function renderStatusTable() {
         const st = draftState.status;
         const badgeCell = document.getElementById('statusTurnBadgeCell');
@@ -390,6 +403,7 @@
         }
     }
 
+    // Handles render draft board.
     function renderDraftBoard() {
         const boardTag = document.getElementById('boardRoundTag');
         if (boardTag) {
@@ -459,6 +473,7 @@
         }).join('');
     }
 
+    // Handles render available players.
     function renderAvailablePlayers() {
         const tbody = document.getElementById('availablePlayersTableBody');
         const countEl = document.getElementById('availableCountText');
@@ -596,6 +611,7 @@
         });
     }
 
+    // Handles render roster table.
     function renderRosterTable() {
         const tbody = document.getElementById('rosterSlotsTableBody');
         const ownerTag = document.getElementById('rosterOwnerTag');
@@ -668,6 +684,7 @@
         }).join('');
     }
 
+    // Handles render watchlist.
     function renderWatchlist() {
         const tbody = document.getElementById('watchlistQueueTableBody');
         if (!tbody) return;
@@ -745,6 +762,7 @@
         });
     }
 
+    // Handles render all.
     function renderAll() {
         renderStatusTable();
         renderDraftBoard();
@@ -753,6 +771,7 @@
         renderWatchlist();
     }
 
+    // Handles submit draft pick.
     async function submitDraftPick(bodyPayload) {
         if (isSubmittingPick || isBotSimulating) return;
         const prevPickIndex = (draftState.status && typeof draftState.status.current_pick_index === 'number')
@@ -793,6 +812,7 @@
                     ? ' <strong>Draft complete!</strong> You can now recruit players into any open Starting XI slots with remaining budget in the <a href="/players" style="text-decoration: underline; font-weight: 700;">Players tab</a>.'
                     : '';
 
+                // Handles finish to final state.
                 const finishToFinalState = () => {
                     clearBotSimTimer();
                     draftState = finalDraft;
@@ -838,6 +858,7 @@
 
                     const picksByOverall = new Map(((finalDraft.all_picks) || []).map(pk => [Number(pk.overall_pick), pk]));
 
+                    // Handles apply sim step.
                     const applySimStep = () => {
                         draftState = buildSteppedDraftView(finalDraft, prevAvailPlayers, simIdx);
                         selectedRoundView = draftState.status.current_round;
@@ -898,6 +919,7 @@
         }
     }
 
+    // Handles reset draft.
     async function resetDraft() {
         if (isSubmittingPick) return;
         clearBotSimTimer();

@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,6 +17,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/teamCustomization.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     <!-- imports the navigation bar -->
@@ -66,6 +68,7 @@
                         <div class="inline-league-switcher">
                             <span class="switcher-caption">Open League:</span>
                             {% for lg_item in user_leagues %}
+                                <!-- Collects user form input. -->
                                 <form action="{{ url_for('select_league', league_code=lg_item.code) }}" method="POST" style="display: inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="next" value="team">
@@ -99,6 +102,7 @@
             Give your team its own identity.
         </p>
 
+        <!-- Collects user form input. -->
         <form class="customization-form"
               action="{{ url_for('customize_team') }}"
               method="POST">
@@ -428,6 +432,7 @@
                                 >
                                     <div class="position-group-glow"></div>
 
+                                    <!-- Contains the page header. -->
                                     <header class="position-group-header">
                                         <div>
                                             <span class="pos-badge {{ group.theme }}">
@@ -499,6 +504,7 @@
                                 >
                                     <div class="position-group-glow"></div>
 
+                                    <!-- Contains the page header. -->
                                     <header class="position-group-header">
                                         <div>
                                             <span class="pos-badge {{ rgroup.theme }}">

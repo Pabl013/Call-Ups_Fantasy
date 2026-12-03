@@ -1,3 +1,4 @@
+# Stores shared application constants.
 FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY = {
     "Albania": 310,              # Superliga
     "Algeria": 186,              # Ligue 1
@@ -114,21 +115,21 @@ FALLBACK_FIRST_DIVISION_LEAGUES = [
 ]
 
 DEFAULT_BOT_TEAM_NAMES = [
-    "Apex United AI",
-    "Real Tacticians AI",
-    "Nordic Press AI",
-    "Bayern Engine AI",
-    "Milano LowBlock AI",
-    "Paris Counter AI",
-    "Catalan Tiki AI",
-    "Lisbon Sporting AI",
-    "Amsterdam Total AI",
-    "Dortmund Tempo AI",
-    "Madrid Galactico AI",
-    "London North AI",
-    "Mersey Red AI",
-    "Turin Zebra AI",
-    "Rio Samba AI",
+    "Apex United FC",
+    "Real Tacticians SC",
+    "Nordics Athletic",
+    "Bayers FC",
+    "Milanus AC",
+    "Counter Titans FC",
+    "Catalacankiki SC",
+    "Sporting Lisbith",
+    "Totalus SC",
+    "Tempos AC",
+    "Galacticus SC",
+    "Snowdowns SC",
+    "Red Fire FC",
+    "Turinis Totus AC",
+    "Rio FC",
 ]
 
 ROSTER_SLOTS_TEMPLATE = [

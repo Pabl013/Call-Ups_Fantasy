@@ -1,3 +1,4 @@
+/* Styles the privacy page. */
 /* General page style */
 
 * {
@@ -127,6 +128,7 @@ footer {
 
 /* Responsive design */
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 768px) {
 
     header {
@@ -233,6 +235,7 @@ html {
     scroll-behavior: smooth;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;

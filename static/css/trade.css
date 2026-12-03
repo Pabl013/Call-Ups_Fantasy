@@ -1,3 +1,4 @@
+/* Styles the trade page. */
 /* ==================================================
    TRADE PLATFORM & PLAYER SELECTION MODAL
 ================================================== */
@@ -9,6 +10,7 @@
     margin-bottom: 2.25rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .trade-platform-card {
         padding: 2.75rem 3rem;
@@ -86,6 +88,7 @@
     cursor: not-allowed;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 860px) {
     .trade-platform-grid {
         gap: 2.5rem;

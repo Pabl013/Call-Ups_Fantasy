@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,10 +14,12 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/landingPage.css') }}">
 
 </head>
+<!-- Contains the page body. -->
 <body>
 
     {% include '_navbar.html' %}
 
+    <!-- Groups related page content. -->
     <section class="hero-section">
         <div class="container text-center reveal">
             <h1 class="hero-title">
@@ -34,6 +37,7 @@
             Go to Dashboard
         </a>
 
+        <!-- Collects user form input. -->
         <form action="{{ url_for('security.logout') }}" method="POST" style="margin: 0;">
 
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -81,6 +85,7 @@
         </div>
     </section>
 
+    <!-- Groups related page content. -->
     <section class="section-padded">
         <div class="container">
             
@@ -125,6 +130,7 @@
         </div>
     </section>
 
+    <!-- Groups related page content. -->
     <section class="section-padded" style="border-top: 1px solid rgba(255,255,255,0.1);">
         <div class="container text-center">
             <div class="reveal" style="max-width: 800px; margin: 0 auto 4rem auto;">
@@ -136,6 +142,7 @@
         </div>
     </section>
 
+    <!-- Contains the page footer. -->
     <footer class="footer">
         <div class="container container-sm">
             <div class="footer-grid">

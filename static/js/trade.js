@@ -1,3 +1,4 @@
+// Controls player trade selection and submission.
 (function () {
     const dataScript = document.getElementById('tradeTeamsPayload');
     if (!dataScript) return;
@@ -13,6 +14,7 @@
     const teamsById = new Map();
     let userTeam = null;
 
+    // Handles hydrate teams.
     function hydrateTeams(nextTeams) {
         if (!Array.isArray(nextTeams)) return;
         tradeTeams = nextTeams;
@@ -52,6 +54,7 @@
     let activeSlotIndex = null; // number when swapping a filled tile, or null when filling the open slot
     let activePosFilter = 'ALL';
 
+    // Handles esc html.
     function escHtml(val) {
         return String(val ?? '')
             .replace(/&/g, '&amp;')
@@ -60,6 +63,7 @@
             .replace(/"/g, '&quot;');
     }
 
+    // Handles get pos theme.
     function getPosTheme(posCode) {
         switch (String(posCode || '').toUpperCase()) {
             case 'ATT':
@@ -75,6 +79,7 @@
         }
     }
 
+    // Handles get initials.
     function getInitials(name) {
         const parts = String(name || 'P').trim().split(/\s+/).filter(Boolean);
         if (parts.length === 0) return 'P';
@@ -82,12 +87,14 @@
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
+    // Handles format dollars.
     function formatDollars(amount) {
         const value = Number(amount || 0);
         const absolute = Math.abs(value);
         return `$${(absolute / 1_000_000).toFixed(1)}M`;
     }
 
+    // Handles sum contract values.
     function sumContractValues(players) {
         return (Array.isArray(players) ? players : []).reduce(
             (total, player) => total + Math.max(0, Number(player.contract_value || 0)),
@@ -95,6 +102,7 @@
         );
     }
 
+    // Handles get budget result.
     function getBudgetResult(teamObj, outgoingPlayers, incomingPlayers) {
         if (!teamObj) return null;
         const maxBudget = Math.max(0, Number(teamObj.max_budget || 0));
@@ -112,6 +120,7 @@
         };
     }
 
+    // Handles render budget meter.
     function renderBudgetMeter(meterEl, teamObj, outgoingPlayers, incomingPlayers, hasTradeChange) {
         if (!meterEl || !teamObj) return;
 
@@ -155,6 +164,7 @@
         }
     }
 
+    // Handles build open slot html.
     function buildOpenSlotHtml(side, isClickable, teamObj, filledCount) {
         const teamName = teamObj ? teamObj.name : (side === 'left' ? 'Your Team' : 'Selected Team');
         const totalSigned = teamObj ? Number(teamObj.player_count || 0) : 0;
@@ -193,6 +203,7 @@
         `;
     }
 
+    // Handles build filled player html.
     function buildFilledPlayerHtml(side, slotIndex, player, teamObj) {
         const theme = getPosTheme(player.pos_code);
         const initials = getInitials(player.name);
@@ -255,6 +266,7 @@
         `;
     }
 
+    // Handles render side list.
     function renderSideList(listEl, side, selectedPlayers, isReady, teamObj) {
         if (!listEl) return;
         if (!isReady) {
@@ -270,6 +282,7 @@
         listEl.innerHTML = filledTilesHtml + openSlotHtml;
     }
 
+    // Handles sync tiles ui.
     function syncTilesUI() {
         const partnerTeam = selectedPartnerTeamId ? teamsById.get(selectedPartnerTeamId) : null;
         const isReady = Boolean(partnerTeam);
@@ -346,6 +359,7 @@
         }
     }
 
+    // Handles render modal players.
     function renderModalPlayers() {
         if (!modalPlayerList || !activeModalSide) return;
         const targetTeam = activeModalSide === 'left' ? userTeam : teamsById.get(selectedPartnerTeamId);
@@ -440,6 +454,7 @@
         }).join('');
     }
 
+    // Handles open player modal.
     function openPlayerModal(side, slotIndex = null) {
         if (!selectedPartnerTeamId) return;
         const targetTeam = side === 'left' ? userTeam : teamsById.get(selectedPartnerTeamId);
@@ -470,6 +485,7 @@
         }
     }
 
+    // Handles close player modal.
     function closePlayerModal() {
         if (!modalBackdrop) return;
         modalBackdrop.classList.remove('is-open');
@@ -492,6 +508,7 @@
         });
     }
 
+    // Handles attach list handlers.
     function attachListHandlers(listEl, side) {
         if (!listEl) return;
 

@@ -1,3 +1,4 @@
+/* Styles the team customization page. */
 /* ==============================
    TEAM CUSTOMIZATION
    ============================== */
@@ -222,6 +223,7 @@
 
 /* Responsive design */
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 480px) {
     .team-modal {
         padding: 20px;

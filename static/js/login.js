@@ -1,6 +1,8 @@
+// Handles login mode and form validation.
 let currentMode = 'email';
 const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
+// Handles switch login mode.
 function switchLoginMode(mode) {
     currentMode = mode;
     const tabEmail = document.getElementById('tab-email');

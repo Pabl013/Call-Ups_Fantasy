@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,6 +15,7 @@
     <!-- Stylesheet -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     {% include '_navbar.html' %}
@@ -46,6 +48,7 @@
                     <div class="inline-league-switcher">
                         <span class="switcher-caption">Active League:</span>
                         {% for lg in user_leagues %}
+                            <!-- Collects user form input. -->
                             <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" style="display: inline;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="next" value="players">

@@ -1,3 +1,4 @@
+/* Styles the login page. */
 :root {
     --apple-dark: #314f8b;
     --apple-surface: #1d1d1f;
@@ -94,6 +95,7 @@ button {
     color: #ffffff;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 900px) {
     .glass {
         height: auto;
@@ -154,6 +156,7 @@ button {
     background-image: linear-gradient(180deg, #ffffff 0%, #a1a1a6 100%);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-title { font-size: 6.5rem; }
 }

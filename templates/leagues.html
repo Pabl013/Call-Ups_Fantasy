@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,10 +14,12 @@
     <!-- Stylesheet -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     {% include '_navbar.html' %}
 
+    <!-- Contains the primary page content. -->
     <main class="dash-shell">
         <div class="dash-container lg-container">
             {% with messages = get_flashed_messages(with_categories=true) %}
@@ -29,6 +32,7 @@
                 {% endif %}
             {% endwith %}
 
+            <!-- Contains the page header. -->
             <header class="lg-header">
                 <div>
                     <p class="dash-eyebrow">Competitions</p>
@@ -110,6 +114,7 @@
                                         {% if summary.draft_complete %}Draft Board{% else %}Draft Room{% endif %}
                                     </a>
                                 {% else %}
+                                    <!-- Collects user form input. -->
                                     <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" class="lg-inline-form">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="next" value="team">
@@ -117,6 +122,7 @@
                                             Open Team &rarr;
                                         </button>
                                     </form>
+                                    <!-- Collects user form input. -->
                                     <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" class="lg-inline-form">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="next" value="draft">
@@ -124,6 +130,7 @@
                                             {% if summary.draft_complete %}Draft Board{% else %}Draft Room{% endif %}
                                         </button>
                                     </form>
+                                    <!-- Collects user form input. -->
                                     <form action="{{ url_for('select_league', league_code=lg.code) }}" method="POST" class="lg-inline-form">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="next" value="leagues">
@@ -137,6 +144,7 @@
                     {% endfor %}
                 </div>
             {% else %}
+                <!-- Groups related page content. -->
                 <section class="dash-card lg-empty">
                     <h2 class="dash-league-name">No leagues yet</h2>
                     <p class="dash-league-sub">
@@ -152,6 +160,7 @@
         </div>
     </main>
 
+    <!-- Contains the page footer. -->
     <footer class="dash-footer lg-footer">
         <span>&copy; 2026 Call-Ups Fantasy</span>
         <div class="dash-footer-links">

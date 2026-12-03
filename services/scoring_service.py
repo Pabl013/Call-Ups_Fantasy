@@ -1,3 +1,4 @@
+# Calculates player and match fantasy scores.
 import hashlib
 import requests
 
@@ -54,22 +55,29 @@ _FALLBACK_SCORELINES: list[tuple[int, int]] = [
 ]
 
 
+# Handles det int.
 def _det_int(seed: str) -> int:
     return int(hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8], 16)
 
 
+# Handles normalize pos code.
 def normalize_pos_code(pos_code: str | None, position_label: str | None = None) -> str:
     raw = (pos_code or "").strip().upper()
+    # This runs when raw is included in ('att', 'mid', 'def', 'gk').
     if raw in ("ATT", "MID", "DEF", "GK"):
         return raw
+    # This runs when position label.
     if position_label:
         mapped = POSITION_CODE_MAP.get(position_label.strip())
+        # This runs when mapped is included in ('att', 'mid', 'def', 'gk').
         if mapped in ("ATT", "MID", "DEF", "GK"):
             return mapped
     return "MID"
 
 
+# Handles safe int.
 def _safe_int(value) -> int:
+    # This runs when value is missing or empty.
     if value is None or value == "":
         return 0
     try:
@@ -78,9 +86,12 @@ def _safe_int(value) -> int:
         return 0
 
 
+# Handles parse optional float.
 def _parse_optional_float(value) -> float | None:
+    # This runs when value is missing or empty.
     if value is None or value == "":
         return None
+    # This runs when value has the expected str format.
     if isinstance(value, str):
         cleaned = value.strip().rstrip("%").strip()
         if not cleaned:
@@ -95,6 +106,7 @@ def _parse_optional_float(value) -> float | None:
         return None
 
 
+# Handles calculate match fantasy points.
 def calculate_match_fantasy_points(
     raw_stats: dict | None,
     pos_code: str = "MID",
@@ -190,6 +202,7 @@ def calculate_match_fantasy_points(
         clean_sheet = bool(raw_stats.get("clean_sheet")) and minutes >= 60
     elif team_conceded is not None:
         clean_sheet = (_safe_int(team_conceded) == 0) and minutes >= 60
+    # This runs when conceded on pitch is available.
     elif conceded_on_pitch is not None:
         clean_sheet = (conceded_on_pitch == 0) and minutes >= 60
     else:
@@ -201,33 +214,44 @@ def calculate_match_fantasy_points(
     appearance_pts = 2 if minutes >= 60 else 1
     breakdown["appearance"] = appearance_pts
 
+    # This runs when assists is greater than 0.
     if assists > 0:
         breakdown["assists"] = assists * 3
 
     kp_pts = (key_passes // 2) * 2
+    # This runs when kp pts is greater than 0.
     if kp_pts > 0:
         breakdown["key_passes"] = kp_pts
 
+    # This runs when pen won is greater than 0.
     if pen_won > 0:
         breakdown["penalty_won"] = pen_won * 2
+    # This runs when pen missed is greater than 0.
     if pen_missed > 0:
         breakdown["penalty_missed"] = -(pen_missed * 2)
+    # This runs when pen committed is greater than 0.
     if pen_committed > 0:
         breakdown["penalty_conceded"] = -(pen_committed * 2)
 
     # A second yellow counts as -3 in total, not -4
     has_red = (red_cards >= 1) or (yellowred_cards >= 1)
+    # This runs when has red.
     if has_red:
         breakdown["cards"] = -3 * max(1, red_cards, yellowred_cards)
+    # This runs when yellow cards is greater than 0.
     elif yellow_cards > 0:
         breakdown["cards"] = -1 * yellow_cards
 
+    # This runs when og count is greater than 0.
     if og_count > 0:
         breakdown["own_goals"] = -(og_count * 2)
 
+    # This runs when rating is available.
     if rating is not None:
+        # This runs when rating is at least 8.0.
         if rating >= 8.0:
             breakdown["rating"] = 5
+        # This runs when rating is at least 7.0.
         elif rating >= 7.0:
             breakdown["rating"] = 3
 
@@ -235,31 +259,41 @@ def calculate_match_fantasy_points(
     if goals > 0:
         breakdown["goals"] = goals * GOAL_POINTS_BY_POS[pos]
 
+    # This runs when clean sheet.
     if clean_sheet:
         cs_pts = CLEAN_SHEET_POINTS_BY_POS[pos]
+        # This runs when cs pts is greater than 0.
         if cs_pts > 0:
             breakdown["clean_sheet"] = cs_pts
 
+    # This runs when pos is included in ('def', 'gk') and conceded on pitch is available and (conceded on pitch is at least 2).
     if pos in ("DEF", "GK") and conceded_on_pitch is not None and conceded_on_pitch >= 2:
         breakdown["goals_conceded"] = -(conceded_on_pitch // 2)
 
     sot_pts_per_pair = SHOTS_ON_TARGET_POINTS_BY_POS[pos]
+    # This runs when sot pts per pair is greater than 0 and shots on is at least 2.
     if sot_pts_per_pair > 0 and shots_on >= 2:
         breakdown["shots_on_target"] = (shots_on // 2) * sot_pts_per_pair
 
+    # This runs when pos is included in ('att', 'mid', 'def') and dribbles succ is at least 3.
     if pos in ("ATT", "MID", "DEF") and dribbles_succ >= 3:
         breakdown["dribbles"] = (dribbles_succ // 3) * 2
 
     da_thresh = DA_THRESHOLD_BY_POS.get(pos)
+    # This runs when da thresh is available and defensive actions is at least da thresh.
     if da_thresh is not None and defensive_actions >= da_thresh:
         breakdown["defensive_actions"] = 2
 
+    # This runs when pos is included in ('mid', 'def') and passes total is at least 40 and (passes acc is available) and (passes acc is at least 85.0).
     if pos in ("MID", "DEF") and passes_total >= 40 and passes_acc is not None and passes_acc >= 85.0:
         breakdown["passing"] = 2
 
+    # This runs when pos equals 'gk'.
     if pos == "GK":
+        # This runs when saves is at least 3.
         if saves >= 3:
             breakdown["saves"] = (saves // 3) * 3
+        # This runs when pen saved is greater than 0.
         if pen_saved > 0:
             breakdown["penalty_saved"] = pen_saved * 5
 
@@ -269,26 +303,37 @@ def calculate_match_fantasy_points(
     highlights: list[str] = [f"{minutes}'"]
     if goals > 0:
         highlights.append(f"{goals}G")
+    # This runs when assists is greater than 0.
     if assists > 0:
         highlights.append(f"{assists}A")
+    # This runs when clean sheet and clean sheet points by pos[pos] is greater than 0.
     if clean_sheet and CLEAN_SHEET_POINTS_BY_POS[pos] > 0:
         highlights.append("CS")
+    # This runs when pos equals 'gk' and saves is greater than 0.
     if pos == "GK" and saves > 0:
         highlights.append(f"{saves} Sv")
+    # This runs when pos equals 'gk' and pen saved is greater than 0.
     if pos == "GK" and pen_saved > 0:
         highlights.append(f"{pen_saved} PenSv")
+    # This runs when key passes is at least 2.
     if key_passes >= 2:
         highlights.append(f"{key_passes} KP")
+    # This runs when pos is included in ('att', 'mid') and shots on is at least 2.
     if pos in ("ATT", "MID") and shots_on >= 2:
         highlights.append(f"{shots_on} SoT")
+    # This runs when da thresh is available and defensive actions is at least da thresh.
     if da_thresh is not None and defensive_actions >= da_thresh:
         highlights.append(f"{defensive_actions} DA")
+    # This runs when has red.
     if has_red:
         highlights.append("RC")
+    # This runs when yellow cards is greater than 0.
     elif yellow_cards > 0:
         highlights.append("YC")
+    # This runs when og count is greater than 0.
     if og_count > 0:
         highlights.append("OG")
+    # This runs when rating is available.
     if rating is not None:
         highlights.append(f"{rating:.1f}★")
 
@@ -301,6 +346,7 @@ def calculate_match_fantasy_points(
     }
 
 
+# Handles fetch fixture player stats cached.
 def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool = False) -> dict:
     """
     Fetch and cache `/fixtures/players` and `/fixtures/events` (for Own Goals) from API-Football.
@@ -314,6 +360,7 @@ def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool
     if isinstance(cached, dict) and "status" in cached:
         return cached
 
+    # This runs when skip network.
     if skip_network:
         return {"status": "skipped", "by_player_id": {}, "by_name": {}}
 
@@ -330,6 +377,7 @@ def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool
         return {"status": "error", "by_player_id": {}, "by_name": {}}
 
     errors = payload_players.get("errors")
+    # This runs when errors.
     if errors:
         err_str = str(errors).lower()
         if "plan" in err_str or "season" in err_str or "limit" in err_str or "requests" in err_str:
@@ -346,10 +394,13 @@ def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool
             params={"fixture": fixture_id},
             timeout=5,
         )
+        # This runs when resp events.ok.
         if resp_events.ok:
             for ev in resp_events.json().get("response") or []:
+                # This runs when (ev.get('detail') or '').strip().the normalized text() equals 'own goal'.
                 if (ev.get("detail") or "").strip().lower() == "own goal":
                     ev_pid = (ev.get("player") or {}).get("id")
+                    # This runs when ev pid is available.
                     if ev_pid is not None:
                         own_goals_by_pid[str(ev_pid)] = own_goals_by_pid.get(str(ev_pid), 0) + 1
     except requests.RequestException:
@@ -365,10 +416,12 @@ def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool
                 continue
             stat_0 = dict(stats_list[0])
             pid = p_info.get("id")
+            # This runs when pid is available.
             if pid is not None:
                 stat_0["own_goals"] = own_goals_by_pid.get(str(pid), 0)
                 by_player_id[str(pid)] = stat_0
             pname = (p_info.get("name") or "").strip().lower()
+            # This runs when pname.
             if pname:
                 by_name[pname] = stat_0
 
@@ -381,12 +434,14 @@ def fetch_fixture_player_stats_cached(fixture_id: int | None, skip_network: bool
     return result
 
 
+# Handles generate deterministic match score.
 def generate_deterministic_match_score(fixture_seed: str) -> tuple[int, int]:
     """Return a deterministic `(home_goals, away_goals)` scoreline for a completed fallback fixture."""
     idx = _det_int(f"score:{fixture_seed}") % len(_FALLBACK_SCORELINES)
     return _FALLBACK_SCORELINES[idx]
 
 
+# Handles score deterministic player match.
 def score_deterministic_player_match(
     player: dict,
     pos_code: str,
@@ -409,6 +464,7 @@ def score_deterministic_player_match(
     star_factor = max(0.0, min(1.0, (proj_pts - 165.0) / 85.0))
 
     # Minutes played: ~86% start & play 65-90', ~14% sub appearance 22-58'
+    # This runs when h1 % 100 is less than 86.
     if (h1 % 100) < 86:
         minutes = 68 + (h1 % 23)  # 68..90
     else:
@@ -419,25 +475,31 @@ def score_deterministic_player_match(
     if team_scored > 0:
         goal_roll = (h2 % 100) / 100.0
         assist_roll = ((h2 >> 8) % 100) / 100.0
+        # This runs when pos equals 'att'.
         if pos == "ATT":
             g_prob = 0.28 + 0.20 * star_factor
+            # This runs when the generated goal outcome is less than the goal probability.
             if goal_roll < g_prob:
                 goals = 2 if (team_scored >= 2 and goal_roll < g_prob * 0.28) else 1
             if team_scored > goals and assist_roll < (0.18 + 0.12 * star_factor):
                 assists = 1
+        # This runs when pos equals 'mid'.
         elif pos == "MID":
             g_prob = 0.15 + 0.14 * star_factor
+            # This runs when the generated goal outcome is less than the goal probability.
             if goal_roll < g_prob:
                 goals = 1
             rem_goals = max(0, team_scored - goals)
             if rem_goals > 0 and assist_roll < (0.24 + 0.16 * star_factor):
                 assists = 2 if (rem_goals >= 2 and assist_roll < 0.07) else 1
+        # This runs when pos equals 'def'.
         elif pos == "DEF":
             if goal_roll < (0.06 + 0.05 * star_factor):
                 goals = 1
             elif assist_roll < (0.11 + 0.08 * star_factor):
                 assists = 1
 
+    # This runs when pos equals 'att'.
     if pos == "ATT":
         shots_on = goals + ((h3 % 4) if (h3 % 10) < 7 else 0)
         key_passes = (h3 >> 4) % 4
@@ -447,6 +509,7 @@ def score_deterministic_player_match(
         passes_accuracy = 76 + ((h3 >> 16) % 14)
         saves = 0
         pen_saved = 0
+    # This runs when pos equals 'mid'.
     elif pos == "MID":
         shots_on = goals + ((h3 % 3) if (h3 % 10) < 6 else 0)
         key_passes = assists + ((h3 >> 4) % 4)
@@ -456,6 +519,7 @@ def score_deterministic_player_match(
         passes_accuracy = 81 + ((h3 >> 16) % 13)  # 81..93%
         saves = 0
         pen_saved = 0
+    # This runs when pos equals 'def'.
     elif pos == "DEF":
         shots_on = goals
         key_passes = assists + ((h3 >> 4) % 2)
@@ -487,12 +551,15 @@ def score_deterministic_player_match(
     rating += goals * 0.85 + assists * 0.55
     if team_conceded == 0 and minutes >= 60 and pos in ("DEF", "GK", "MID"):
         rating += 0.35
+    # This runs when pos equals 'gk'.
     if pos == "GK":
         rating += (saves // 3) * 0.25 + pen_saved * 0.9
     if pos in ("DEF", "GK") and team_conceded >= 2:
         rating -= 0.25 * (team_conceded // 2)
+    # This runs when red cards.
     if red_cards:
         rating -= 1.2
+    # This runs when yellow cards.
     elif yellow_cards:
         rating -= 0.15
     rating = round(max(5.5, min(9.5, rating)), 1)

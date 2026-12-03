@@ -1,3 +1,4 @@
+// Controls player search, recruitment, and team views.
 (function () {
     const initialPlayersEl = document.getElementById('initialPlayersData');
     let currentPlayers = [];
@@ -38,6 +39,7 @@
         // Ignore storage parse errors
     }
 
+    // Handles persist shortlist.
     function persistShortlist() {
         try {
             localStorage.setItem(SHORTLIST_STORAGE_KEY, JSON.stringify(Array.from(shortlist.values())));
@@ -69,6 +71,7 @@
     const shortlistCountText = document.getElementById('shortlistCountText');
     const shortlistSubCount = document.getElementById('shortlistSubCount');
 
+    // Handles escape html.
     function escapeHtml(value) {
         if (value === null || value === undefined) return '';
         return String(value)
@@ -79,6 +82,7 @@
             .replace(/'/g, '&#039;');
     }
 
+    // Handles get position meta.
     function getPositionMeta(position) {
         const pos = (position || 'Unknown').trim();
         const lower = pos.toLowerCase();
@@ -97,6 +101,7 @@
         return { label: pos || 'Midfielder', code: 'MID', slotCode: 'MID', theme: 'pos-default', accent: '#bf5af2' };
     }
 
+    // Handles get initials.
     function getInitials(player) {
         const first = (player.firstname || '').trim();
         const last = (player.lastname || '').trim();
@@ -105,11 +110,13 @@
         return name.slice(0, 2).toUpperCase();
     }
 
+    // Handles get full name.
     function getFullName(player) {
         const parts = [player.firstname, player.lastname].filter(Boolean).join(' ').trim();
         return parts || player.name || 'Unknown Player';
     }
 
+    // Handles show recruit feedback.
     function showRecruitFeedback(htmlMessage, variant = 'success') {
         if (!recruitFeedbackBanner) return;
         const cls = variant === 'error'
@@ -121,6 +128,7 @@
         recruitFeedbackBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    // Handles sync budget banner dom.
     function syncBudgetBannerDom() {
         const summary = (teamContext && teamContext.summary) || null;
         if (!summary) return;
@@ -173,6 +181,7 @@
         }
     }
 
+    // Handles get recruit action state.
     function getRecruitActionState(player) {
         const posMeta = getPositionMeta(player.pos_code || player.position);
         const reqCost = Number(player.contract_value || DEFAULT_MIN_CONTRACT_AMOUNT);
@@ -257,6 +266,7 @@
         };
     }
 
+    // Handles recruit player.
     async function recruitPlayer(player) {
         if (!player || isRecruitingPlayer) return;
         if (!teamContext || !teamContext.league_code) {
@@ -309,6 +319,7 @@
         }
     }
 
+    // Handles render spotlight.
     function renderSpotlight(player) {
         if (!player) {
             spotlightCard.innerHTML = '';
@@ -392,6 +403,7 @@
         }
     }
 
+    // Handles render grid.
     function renderGrid() {
         const filtered = currentPlayers.filter(p => {
             if (activeFilter === 'all') return true;
@@ -515,6 +527,7 @@
         });
     }
 
+    // Handles toggle shortlist.
     function toggleShortlist(player) {
         if (!player || !player.id) return;
         if (shortlist.has(player.id)) {
@@ -529,6 +542,7 @@
         }
     }
 
+    // Handles render shortlist tray.
     function renderShortlistTray() {
         const count = shortlist.size;
         if (shortlistSubCount) {
@@ -591,6 +605,7 @@
         });
     }
 
+    // Handles execute player search.
     async function executePlayerSearch(query) {
         const trimmed = (query || '').trim();
         errorBanner.style.display = 'none';

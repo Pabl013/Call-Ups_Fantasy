@@ -1,3 +1,4 @@
+/* Styles the landing page page. */
 :root {
     --apple-dark: #314f8b;
     --apple-surface: #1d1d1f;
@@ -96,6 +97,7 @@ button {
     gap: 1.1rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .nav-links { gap: 2.25rem; }
 }
@@ -128,6 +130,7 @@ button {
     font-weight: 500;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 640px) {
     .nav-user-handle { display: inline-block; }
 }
@@ -149,6 +152,7 @@ button {
     color: #ffffff;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 900px) {
     .glass {
         height: auto;
@@ -212,9 +216,11 @@ button {
     background-image: linear-gradient(180deg, #ffffff 0%, #a1a1a6 100%);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-title { font-size: 4.5rem; }
 }
+/* Adjusts layout for smaller screens. */
 @media (min-width: 1024px) {
     .hero-title { font-size: 5.5rem; }
 }
@@ -228,6 +234,7 @@ button {
     line-height: 1.6;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-subtitle { font-size: 1.5rem; }
 }
@@ -240,6 +247,7 @@ button {
     align-items: center;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 640px) {
     .button-group { flex-direction: row; }
 }
@@ -387,6 +395,7 @@ button {
     margin-bottom: 1rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) { .section-title { font-size: 3.5rem; } }
 
 .bento-container {
@@ -395,6 +404,7 @@ button {
     gap: 1.5rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .bento-container {
         grid-template-columns: 1fr 1fr;
@@ -411,6 +421,7 @@ button {
     overflow: hidden;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) { .bento-card { padding: 3.5rem; } }
 
 .bento-card h3 {
@@ -504,6 +515,7 @@ button {
     margin-bottom: 4rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .footer-grid { grid-template-columns: repeat(4, 1fr); }
 }
@@ -541,6 +553,7 @@ button {
     color: var(--apple-muted);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .footer-bottom {
         flex-direction: row;

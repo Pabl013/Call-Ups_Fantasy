@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,10 +14,12 @@
     <!-- Stylesheet -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     {% include '_navbar.html' %}
 
+    <!-- Contains the primary page content. -->
     <main class="dash-shell">
         <div class="dash-container">
             {% with messages = get_flashed_messages(with_categories=true) %}
@@ -29,6 +32,7 @@
                 {% endif %}
             {% endwith %}
 
+            <!-- Contains the page header. -->
             <header class="dash-header">
                 <p class="dash-eyebrow">Overview</p>
                 <h1 class="dash-greeting">Welcome back, {{ current_user.username }}</h1>
@@ -39,6 +43,7 @@
                 </p>
             </header>
 
+            <!-- Groups related page content. -->
             <section class="dash-card" aria-label="Active League">
                 <div class="dash-card-top">
                     <span class="dash-status">
@@ -106,6 +111,7 @@
                 {% endif %}
             </section>
 
+            <!-- Contains site navigation. -->
             <nav class="dash-quick-links" aria-label="Quick Actions">
                 <a href="{{ url_for('leagues_page') }}" class="dash-quick-item">
                     <span>My Leagues</span>
@@ -123,6 +129,7 @@
         </div>
     </main>
 
+    <!-- Contains the page footer. -->
     <footer class="dash-footer">
         <span>&copy; 2026 Call-Ups Fantasy</span>
         <div class="dash-footer-links">

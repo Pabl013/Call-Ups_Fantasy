@@ -1,3 +1,4 @@
+# Manages draft state and player selections.
 import copy
 
 from flask import has_request_context, request, session
@@ -33,6 +34,7 @@ from services.league_service import (
 )
 
 
+# Handles build round 1 draft order.
 def build_round_1_draft_order(
     teams: list[dict],
     chosen_leagues: list[dict],
@@ -40,7 +42,7 @@ def build_round_1_draft_order(
     rosters: dict[str, list[dict]] | None = None,
     draft_state: dict | None = None,
 ) -> list[dict]:
-    """Place up to 3 bots before the user in Round 1 so opening bot picks from chosen leagues appear immediately."""
+    # Places up to 3 bots before player. Makes better experience when drafting.
     synced_teams = sync_teams_chosen_leagues(teams, chosen_leagues, team_budget=team_budget, rosters=rosters, draft_state=draft_state)
     user_team = next((t for t in synced_teams if t.get("is_user")), None)
     bot_teams = [t for t in synced_teams if not t.get("is_user")]
@@ -56,6 +58,7 @@ def build_round_1_draft_order(
     return ordered
 
 
+# Handles refresh draft order budgets.
 def refresh_draft_order_budgets(draft_state: dict) -> list[dict]:
     chosen_leagues = draft_state.get("chosen_leagues") or []
     team_budget = normalize_team_budget(draft_state.get("team_budget"))
@@ -74,17 +77,19 @@ def refresh_draft_order_budgets(draft_state: dict) -> list[dict]:
     return synced_order
 
 
+# Handles get team remaining budget.
 def get_team_remaining_budget(draft_state: dict, team: dict) -> int:
     max_b = normalize_team_budget(draft_state.get("team_budget") or team.get("max_budget"))
     spent_b = calculate_squad_spent_budget(draft_state, str(team.get("id")))
     return max(0, max_b - spent_b)
 
 
+# Handles get team for pick index.
 def get_team_for_pick_index(round_1_order: list[dict], pick_index: int) -> tuple[int, int, str, dict]:
-    """Return (round_num, pick_in_round, pick_label, team_dict) for a 0-based overall pick index using snake order."""
     total_teams = len(round_1_order)
     round_num = (pick_index // total_teams) + 1
     pick_in_round = (pick_index % total_teams) + 1
+    # This runs when the draft round % 2 equals 1.
     if round_num % 2 == 1:
         team = round_1_order[pick_in_round - 1]
     else:
@@ -93,6 +98,7 @@ def get_team_for_pick_index(round_1_order: list[dict], pick_index: int) -> tuple
     return round_num, pick_in_round, pick_label, team
 
 
+# Handles build empty rosters.
 def build_empty_rosters(teams: list[dict]) -> dict[str, list[dict]]:
     rosters: dict[str, list[dict]] = {}
     for tm in teams:
@@ -111,17 +117,21 @@ def build_empty_rosters(teams: list[dict]) -> dict[str, list[dict]]:
     return rosters
 
 
+# Handles find open slot for player.
 def find_open_slot_for_player(team_roster: list[dict], pos_code: str) -> dict | None:
     for slot_entry in team_roster:
+        # This runs when slot entry['pos code'] == pos code and slot entry['player'] is missing.
         if slot_entry["pos_code"] == pos_code and slot_entry["player"] is None:
             return slot_entry
     return None
 
 
+# Handles get open pos codes.
 def get_open_pos_codes(team_roster: list[dict]) -> set[str]:
     return {slot_entry["pos_code"] for slot_entry in team_roster if slot_entry["player"] is None}
 
 
+# Handles choose player for bot.
 def choose_player_for_bot(
     bot_team: dict,
     available_players: list[dict],
@@ -130,7 +140,6 @@ def choose_player_for_bot(
     chosen_leagues: list[dict],
     remaining_budget: int | None = None,
 ) -> dict | None:
-    """Select the best affordable available player for an AI bot from the bot's accessible chosen leagues."""
     open_positions = get_open_pos_codes(team_roster)
     if not open_positions:
         return None
@@ -138,6 +147,7 @@ def choose_player_for_bot(
     open_slots_count = sum(1 for slot_entry in team_roster if slot_entry["player"] is None)
 
     affordable_players = available_players
+    # This runs when the remaining budget is available.
     if remaining_budget is not None:
         min_reserve = max(0, (open_slots_count - 1) * MIN_PLAYER_CONTRACT_VALUE)
         max_this_pick = max(0, remaining_budget - min_reserve)
@@ -146,6 +156,7 @@ def choose_player_for_bot(
             if p.get("pos_code") in open_positions
             and int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= max_this_pick
         ]
+        # This runs when a reserved player is affordable.
         if reserved_affordable:
             affordable_players = reserved_affordable
         else:
@@ -172,31 +183,37 @@ def choose_player_for_bot(
 
     league_pick_counts: dict[str, int] = {str(lid): 0 for lid in allowed_league_ids}
     for pk in picks_so_far:
-        pl = pk.get("player") or {}
-        pl_lid = str(pl.get("league_id") or "")
-        if pl_lid in league_pick_counts:
-            league_pick_counts[pl_lid] += 1
+        player = pk.get("player") or {}
+        player_league_id = str(player.get("league_id") or "")
+        # This runs when player lid is included in league pick counts.
+        if player_league_id in league_pick_counts:
+            league_pick_counts[player_league_id] += 1
 
+    # Creates a score of a player for the bot to decide player value.
     def _score_candidate(cand: dict) -> float:
         base_pts = float(cand.get("proj_pts") or 0.0)
         diversity_pen = league_pick_counts.get(str(cand.get("league_id")), 0) * 3.5
-        cap_pen = 0.0
+        budget_cap_penalty = 0.0
+
+        # checks budget and team space. Modifies budget cap penalty
         if remaining_budget is not None and open_slots_count > 1:
             cost = int(cand.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE)
             share = cost / max(1, remaining_budget)
+            # checks if share is bigger than 45%
             if share > 0.45:
-                cap_pen = (share - 0.45) * 85.0
-        return base_pts - diversity_pen - cap_pen
+                budget_cap_penalty = (share - 0.45) * 85.0
+        return base_pts - diversity_pen - budget_cap_penalty
 
     top_window = eligible_candidates[: min(24, len(eligible_candidates))]
     best_candidate = max(top_window, key=_score_candidate)
     return best_candidate
 
 
+# Handles record pick on state.
 def record_pick_on_state(draft_state: dict, team: dict, player: dict, round_num: int, pick_in_round: int, pick_label: str) -> None:
-    tid = str(team["id"])
+    team_id = str(team["id"])
     team_roster = draft_state["rosters"].setdefault(
-        tid,
+        team_id,
         [{"slot": s["slot"], "pos_code": s["pos_code"], "player": None, "round": None, "pick_label": None, "acquired_via": None} for s in ROSTER_SLOTS_TEMPLATE],
     )
     enriched_player = dict(player)
@@ -204,10 +221,12 @@ def record_pick_on_state(draft_state: dict, team: dict, player: dict, round_num:
     enriched_player["contract_label"] = enriched_player.get("contract_label") or format_contract_value(enriched_player["contract_value"])
 
     open_slot = find_open_slot_for_player(team_roster, enriched_player["pos_code"])
+    # This runs when open slot is missing.
     if open_slot is None:
         open_slot = next((s for s in team_roster if s["player"] is None), None)
 
     slot_name = open_slot["slot"] if open_slot else enriched_player["pos_code"]
+    # This runs when open slot is available.
     if open_slot is not None:
         open_slot["player"] = enriched_player
         open_slot["round"] = round_num
@@ -220,7 +239,7 @@ def record_pick_on_state(draft_state: dict, team: dict, player: dict, round_num:
         "round": round_num,
         "pick_in_round": pick_in_round,
         "pick_label": pick_label,
-        "team_id": tid,
+        "team_id": team_id,
         "team_name": team["name"],
         "manager": team["manager"],
         "is_user": bool(team.get("is_user")),
@@ -236,6 +255,7 @@ def record_pick_on_state(draft_state: dict, team: dict, player: dict, round_num:
     refresh_draft_order_budgets(draft_state)
 
 
+# Handles record passed pick on state.
 def record_passed_pick_on_state(
     draft_state: dict,
     team: dict,
@@ -267,6 +287,7 @@ def record_passed_pick_on_state(
     refresh_draft_order_budgets(draft_state)
 
 
+# Handles advance bots until user turn.
 def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], chosen_leagues: list[dict]) -> list[dict]:
     """Automatically execute AI bot picks (and pass budget-capped picks) until it is an actionable user turn or draft completes."""
     round_1_order = draft_state["round_1_order"]
@@ -284,6 +305,7 @@ def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], cho
         open_positions = get_open_pos_codes(team_roster)
         rem_budget = get_team_remaining_budget(draft_state, on_clock_team)
 
+        # This runs when on clock team.get('is user').
         if on_clock_team.get("is_user"):
             allowed_lids = set(
                 str(lid) for lid in (on_clock_team.get("eligible_league_ids") or draft_state.get("chosen_league_ids") or [])
@@ -296,6 +318,7 @@ def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], cho
                 int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE) <= rem_budget
                 for p in open_pos_candidates
             )
+            # This runs when has affordable option.
             if has_affordable_option:
                 break
             reason = "Budget Cap Reached" if open_pos_candidates else "Roster Full"
@@ -325,6 +348,7 @@ def advance_bots_until_user_turn(draft_state: dict, player_pool: list[dict], cho
     return new_bot_picks
 
 
+# Handles save league draft state.
 def save_league_draft_state(league_code: str, draft_state: dict) -> None:
     if not league_code:
         return
@@ -334,9 +358,11 @@ def save_league_draft_state(league_code: str, draft_state: dict) -> None:
     rosters = state_snapshot.get("rosters") if isinstance(state_snapshot.get("rosters"), dict) else {}
 
     all_leagues = load_leagues()
+    # This runs when league code is included in the available leagues and the available leagues[league code] has the expected dict format.
     if league_code in all_leagues and isinstance(all_leagues[league_code], dict):
         all_leagues[league_code]["draft_state"] = copy.deepcopy(state_snapshot)
         all_leagues[league_code]["team_budget"] = team_budget
+        # This runs when the available leagues[league code].get('teams') has the expected list format.
         if isinstance(all_leagues[league_code].get("teams"), list):
             all_leagues[league_code]["teams"] = sync_teams_chosen_leagues(
                 all_leagues[league_code]["teams"],
@@ -348,10 +374,12 @@ def save_league_draft_state(league_code: str, draft_state: dict) -> None:
         save_leagues(all_leagues)
 
     dbl = League.query.filter_by(code=str(league_code)).first()
+    # This runs when dbl is available.
     if dbl is not None:
         dbl.draft_state = copy.deepcopy(state_snapshot)
         flag_modified(dbl, "draft_state")
         dbl.team_budget = team_budget
+        # This runs when dbl.teams has the expected list format.
         if isinstance(dbl.teams, list):
             dbl.teams = sync_teams_chosen_leagues(
                 dbl.teams,
@@ -363,10 +391,12 @@ def save_league_draft_state(league_code: str, draft_state: dict) -> None:
             flag_modified(dbl, "teams")
         db.session.commit()
 
+    # This runs when has request context().
     if has_request_context():
         session.pop("league_config", None)
 
 
+# Handles get or init draft state.
 def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_reset: bool = False) -> dict:
     chosen_leagues = normalize_chosen_leagues(league_config.get("leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
     chosen_league_ids = [lg["id"] for lg in chosen_leagues]
@@ -375,6 +405,9 @@ def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_
     round_1_order = build_round_1_draft_order(teams, chosen_leagues, team_budget=team_budget)
 
     existing = league_config.get("draft_state")
+    # and selected league equals the selected league identifiers
+    # and existing.get('round 1 order') has the expected list format and length equals the number of round 1 order
+    # and existing.get('rosters') has the expected dict format and existing pick has the expected list format.
     if (
         not force_reset
         and isinstance(existing, dict)
@@ -428,12 +461,14 @@ def get_or_init_draft_state(league_config: dict, player_pool: list[dict], force_
     return draft_state
 
 
+# Handles resolve active league for draft.
 def resolve_active_league_for_draft() -> tuple[dict, list[dict]]:
     """Resolve the active league (and all user leagues) for the draft room."""
     user_leagues = get_user_leagues(current_user) if getattr(current_user, "is_authenticated", False) else []
     requested_code = (request.args.get("league") or session.get("active_league_code") or "").strip()
 
     active_league = None
+    # This runs when the user leagues.
     if user_leagues:
         active_league = next(
             (lg for lg in user_leagues if str(lg["code"]) == str(requested_code)),
@@ -442,14 +477,17 @@ def resolve_active_league_for_draft() -> tuple[dict, list[dict]]:
         session["active_league_code"] = active_league["code"]
     else:
         all_leagues = load_leagues()
+        # This runs when a league code and the available league codes has the expected dict format.
         if requested_code and isinstance(all_leagues.get(requested_code), dict):
             active_league = all_leagues[requested_code]
+        # This runs when the available leagues.
         elif all_leagues:
             first_code = next(iter(all_leagues))
             active_league = all_leagues[first_code]
 
     session.pop("league_config", None)
 
+    # This runs when no active league is selected.
     if not active_league:
         default_leagues = normalize_chosen_leagues([FALLBACK_FIRST_DIVISION_LEAGUES[6], FALLBACK_FIRST_DIVISION_LEAGUES[2], FALLBACK_FIRST_DIVISION_LEAGUES[0]])
         default_bots = DEFAULT_BOT_TEAM_NAMES[:7]
@@ -492,17 +530,21 @@ def resolve_active_league_for_draft() -> tuple[dict, list[dict]]:
     return active_league, user_leagues
 
 
+# Handles build draft payload.
 def build_draft_payload(active_league: dict, draft_state: dict, player_pool: list[dict]) -> dict:
     refresh_draft_order_budgets(draft_state)
 
     taken_ids = set()
     for pk in draft_state.get("picks", []):
+        # This runs when a draft has the expected dict format and a draft is available.
         if isinstance(pk.get("player"), dict) and pk["player"].get("id") is not None:
             taken_ids.add(pk["player"]["id"])
     for bucket_key in ("rosters", "bench_rosters", "taxi_rosters"):
         for t_slots in (draft_state.get(bucket_key) or {}).values():
+            # This runs when t slots has the expected list format.
             if isinstance(t_slots, list):
                 for s_item in t_slots:
+                    # This runs when s item has the expected dict format and s has the expected dict format and s is available.
                     if isinstance(s_item, dict) and isinstance(s_item.get("player"), dict) and s_item["player"].get("id") is not None:
                         taken_ids.add(s_item["player"]["id"])
 
@@ -519,6 +561,7 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
     total_picks = draft_state["total_rounds"] * total_teams
     curr_idx = draft_state["current_pick_index"]
 
+    # This runs when the current draft position is less than the total number of draft picks.
     if curr_idx < total_picks:
         curr_round, curr_pick_in_round, curr_pick_label, on_clock_team = get_team_for_pick_index(round_1_order, curr_idx)
     else:
@@ -527,13 +570,14 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
         curr_pick_label = f"{curr_round}.{curr_pick_in_round:02d}"
         on_clock_team = next((t for t in round_1_order if t.get("is_user")), round_1_order[0])
 
+    # This runs when the current draft position + 1 is less than the total number of draft picks.
     if curr_idx + 1 < total_picks:
         _, _, next_pick_label, up_next_team = get_team_for_pick_index(round_1_order, curr_idx + 1)
     else:
         next_pick_label = "Done"
         up_next_team = None
 
-    # Build current round board rows (1 .. total_teams in current round)
+    # Build current round board rows
     round_start_idx = (curr_round - 1) * total_teams
     picks_by_overall = {pk["overall_pick"]: pk for pk in draft_state["picks"]}
     current_round_board = []
@@ -541,7 +585,9 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
         p_idx = round_start_idx + offset
         r_num, p_in_r, p_label, tm = get_team_for_pick_index(round_1_order, p_idx)
         completed_pick = picks_by_overall.get(p_idx + 1)
+        # This runs when the completed draft pick.
         if completed_pick:
+            # This runs when the completed draft pick.get('passed').
             if completed_pick.get("passed"):
                 row_status = "passed"
                 status_text = completed_pick.get("pass_reason") or "Passed"
@@ -554,6 +600,7 @@ def build_draft_payload(active_league: dict, draft_state: dict, player_pool: lis
         elif p_idx == curr_idx + 1 and not draft_state["is_complete"]:
             row_status = "next"
             status_text = "Up Next"
+        # This runs when offset equals total teams - 1.
         elif offset == total_teams - 1:
             row_status = "queued"
             status_text = "Snake Turn"

@@ -1,3 +1,4 @@
+# Handles football data retrieval and match context.
 from datetime import date, datetime, timedelta
 import hashlib
 import re
@@ -35,15 +36,19 @@ from services.scoring_service import (
 )
 
 
+# Handles league sort key.
 def _league_sort_key(league: dict) -> tuple[str, str]:
+    # Handles norm.
     def _norm(val: str) -> str:
         return unicodedata.normalize("NFKD", val or "").encode("ascii", "ignore").decode("ascii").lower()
     return (_norm(league.get("name", "")), _norm(league.get("country", "")))
 
 
+# Handles get first division leagues.
 def get_first_division_leagues() -> list[dict]:
     cache_key = "leagues:first_division_single_country_v1"
     cached_leagues = get_cached(cache_key)
+    # This runs when cached data leagues has the expected list format and cached data leagues.
     if isinstance(cached_leagues, list) and cached_leagues:
         return sorted(cached_leagues, key=_league_sort_key)
 
@@ -68,7 +73,7 @@ def get_first_division_leagues() -> list[dict]:
 
         if (league.get("type") or "").lower() != "league":
             continue
-        # Exclude multi-country / international competitions (e.g. World, Champions League)
+        # Exclude multi-country / international competitions
         if not country_name or not country_code or country_name.lower() in MULTI_COUNTRY_NAMES:
             continue
 
@@ -78,16 +83,20 @@ def get_first_division_leagues() -> list[dict]:
     for country_name, entries in by_country.items():
         chosen_entry = None
         target_id = FIRST_DIVISION_LEAGUE_IDS_BY_COUNTRY.get(country_name)
+        # This runs when target id is available.
         if target_id is not None:
             chosen_entry = next(
                 (e for e in entries if (e.get("league") or {}).get("id") == target_id),
                 None,
             )
+        # This runs when the selected league is missing and the number of matching the league matching league entries equals 1.
         if chosen_entry is None and len(entries) == 1:
             chosen_entry = entries[0]
+        # This runs when the selected league is missing and the matching league entries.
         if chosen_entry is None and entries:
             chosen_entry = min(entries, key=lambda e: (e.get("league") or {}).get("id", 999999))
 
+        # This runs when the selected league is available.
         if chosen_entry is not None:
             l_info = chosen_entry.get("league") or {}
             l_name = (l_info.get("name") or "").strip()
@@ -107,6 +116,7 @@ def get_first_division_leagues() -> list[dict]:
     return first_division_leagues
 
 
+# Handles normalize player pos fields.
 def _normalize_player_pos_fields(player: dict) -> dict:
     enriched = dict(player)
     pos_full, pos_code = normalize_position(enriched.get("position") or enriched.get("pos_code"))
@@ -116,19 +126,23 @@ def _normalize_player_pos_fields(player: dict) -> dict:
     return enriched
 
 
+# Handles ensure league bounds initialized.
 def _ensure_league_bounds_initialized(chosen_league_ids: list[str] | None) -> None:
     if not chosen_league_ids:
         return
     league_set_key = make_league_pool_key(chosen_league_ids)
     bounds_key = f"contract_pool_bounds_v{CONTRACT_VALUATION_VERSION}:{get_current_season()}:{league_set_key}"
+    # This runs when get cached(bounds key) is missing.
     if get_cached(bounds_key) is None:
         league_objs = [{"id": str(lid)} for lid in chosen_league_ids if str(lid).strip()]
         if league_objs:
             get_draft_pool_for_chosen_leagues(league_objs)
 
 
+# Handles player request.
 def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -> list[dict]:
     cleanName = playerName.strip()
+    # This runs when the number of clean name is less than 3.
     if len(cleanName) < 3:
         raise ValueError("API-Football requires at least 3 characters to search.")
 
@@ -141,6 +155,7 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
 
     # Check the permanent cache first
     results = get_cached(cache_key)
+    # This runs when results is missing.
     if results is None:
         try:
             response = requests.get(
@@ -175,8 +190,10 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
             seen_ids = set()
             for pool_list in CURATED_LEAGUE_PLAYERS.values():
                 for cp in pool_list:
+                    # This runs when cp['id'] is included in already processed identifiers.
                     if cp["id"] in seen_ids:
                         continue
+                    # This runs when needle is included in _fold(cp.get('name', '')) or _fold(api search term) is included in _fold(cp.get('name', '')).
                     if needle in _fold(cp.get("name", "")) or _fold(api_search_term) in _fold(cp.get("name", "")):
                         seen_ids.add(cp["id"])
                         name_tokens = (cp.get("name") or "").split()
@@ -193,6 +210,7 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
                             "proj_pts": cp.get("proj_pts"),
                             "photo": f"https://media.api-sports.io/football/players/{cp['id']}.png",
                         })
+            # This runs when fallback matches.
             if fallback_matches:
                 results = fallback_matches
             else:
@@ -200,6 +218,7 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
 
     normalized_candidates = [_normalize_player_pos_fields(p) for p in results if isinstance(p, dict)]
 
+    # This runs when the number of parts is greater than 1.
     if len(parts) > 1:
         first_name = parts[0].lower()
         narrowed = [
@@ -207,6 +226,7 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
             if first_name in (p.get("firstname") or "").lower()
             or first_name in (p.get("name") or "").lower()
         ]
+        # This runs when narrowed.
         if narrowed:
             normalized_candidates = narrowed
 
@@ -219,6 +239,7 @@ def playerRequest(playerName: str, chosen_league_ids: list[str] | None = None) -
     )
 
 
+# Handles player request by id.
 def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
     clean_id = str(id).strip()
     if not clean_id or not clean_id.isdigit():
@@ -232,6 +253,7 @@ def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
 
     # Check direct ID cache entry first
     cached_player = get_cached(cache_key)
+    # This runs when cached player is available.
     if cached_player is not None:
         if not cached_player:
             return {}
@@ -278,6 +300,7 @@ def playerRequestByID(id: str, chosen_league_ids: list[str] | None = None):
     return player_info
 
 
+# Handles refresh player profiles by id.
 def refresh_player_profiles_by_id(player_ids: list[int | str]) -> tuple[dict[int, dict], list[int]]:
     """Re-fetch current player profiles by API ID (falling back to cached profiles) and refresh season search caches."""
     season = get_current_season()
@@ -291,11 +314,13 @@ def refresh_player_profiles_by_id(player_ids: list[int | str]) -> tuple[dict[int
             player_id = int(raw_id)
         except (TypeError, ValueError):
             continue
+        # This runs when player id is at most 0 or player id is at least 1000000 or player id is included in attempted ids.
         if player_id <= 0 or player_id >= 1_000_000 or player_id in attempted_ids:
             continue
         attempted_ids.add(player_id)
 
         cached_entry = cache.get(f"player_profile_v2:{season}:{player_id}")
+        # This runs when cached entry has the expected dict format and cached entry.get('id').
         if isinstance(cached_entry, dict) and cached_entry.get("id"):
             refreshed[player_id] = _normalize_player_pos_fields(cached_entry)
             continue
@@ -337,6 +362,7 @@ def refresh_player_profiles_by_id(player_ids: list[int | str]) -> tuple[dict[int
         for key, value in cache.items():
             if key.startswith(f"player_profiles_v2:{season}:") and isinstance(value, list):
                 for index, cached_player in enumerate(value):
+                    # This runs when cached player has the expected dict format and str(cached player.get('id')) equals str(player id).
                     if isinstance(cached_player, dict) and str(cached_player.get("id")) == str(player_id):
                         value[index] = {**cached_player, **profile}
         cache_save(cache)
@@ -345,6 +371,7 @@ def refresh_player_profiles_by_id(player_ids: list[int | str]) -> tuple[dict[int
     return refreshed, failed_ids
 
 
+# Handles normalize position.
 def normalize_position(raw_pos: str | None) -> tuple[str, str]:
     cleaned = (raw_pos or "").strip().lower()
     for key, val in POSITION_CODE_MAP.items():
@@ -353,6 +380,7 @@ def normalize_position(raw_pos: str | None) -> tuple[str, str]:
     return ("Midfielder", "MID")
 
 
+# Handles ensure balanced league pool.
 def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], min_scale: int = 1) -> list[dict]:
     """Ensure a chosen league always has sufficient ATT, MID, DEF, and GK players for all bots and players."""
     lid = str(league_obj.get("id") or "39")
@@ -372,12 +400,15 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
             continue
         pid = p.get("id")
         is_synthetic = bool(p.get("is_synthetic"))
+        # This runs when pid is available and pid is included in already processed identifiers.
         if pid is not None and pid in seen_ids:
             continue
+        # This runs when pid is missing.
         if pid is None:
             pid = int(lid) * 100000 + len(pool) + 1
             is_synthetic = True
         pos_full, pos_code = normalize_position(p.get("position") or p.get("pos_code"))
+        # This runs when a the player record.get('a position code') is included in {'att', 'mid', 'def', 'gk'}.
         if p.get("pos_code") in {"ATT", "MID", "DEF", "GK"}:
             pos_code = p["pos_code"]
             pos_full = {"ATT": "Attacker", "MID": "Midfielder", "DEF": "Defender", "GK": "Goalkeeper"}[pos_code]
@@ -401,8 +432,10 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
             "contract_value": int(p.get("contract_value") or MIN_PLAYER_CONTRACT_VALUE),
             "contract_label": p.get("contract_label") or format_contract_value(MIN_PLAYER_CONTRACT_VALUE),
         }
+        # This runs when is synthetic.
         if is_synthetic:
             entry_dict["is_synthetic"] = True
+        # This runs when a the player record.get('statistics') has the expected list format.
         if isinstance(p.get("statistics"), list):
             entry_dict["statistics"] = p["statistics"]
         pool.append(entry_dict)
@@ -471,6 +504,7 @@ def ensure_balanced_league_pool(league_obj: dict, existing_players: list[dict], 
     return pool
 
 
+# Handles extract api player seed.
 def _extract_api_player_seed(entry: dict, league_obj: dict) -> dict | None:
     p = entry.get("player") or {}
     pid = p.get("id")
@@ -508,6 +542,7 @@ def _extract_api_player_seed(entry: dict, league_obj: dict) -> dict | None:
     }
 
 
+# Handles get league players pool.
 def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
     """Fetch and cache draftable players (with `/players` & `/players/topscorers` statistics) for a single chosen league."""
     lid = str(league_obj.get("id") or "39").strip()
@@ -539,8 +574,10 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
             break
 
         errors = payload.get("errors")
+        # This runs when errors.
         if errors:
             err_str = str(errors).lower()
+            # This runs when 'ratelimit' is included in err str or 'too many requests' is included in err str or 'limit' is included in err str.
             if "ratelimit" in err_str or "too many requests" in err_str or "limit" in err_str:
                 hit_rate_limit = True
             if "plan" in err_str or "season" in err_str:
@@ -548,6 +585,7 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
             break
 
         resp_list = payload.get("response") or []
+        # This runs when resp list has the expected list format.
         if isinstance(resp_list, list):
             season_entries.extend(resp_list)
 
@@ -557,6 +595,7 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
         parsed = _extract_api_player_seed(entry, league_obj)
         if parsed and parsed["id"] not in api_by_id:
             api_by_id[int(parsed["id"])] = parsed
+            # This runs when parsed.get('statistics').
             if parsed.get("statistics"):
                 stats_to_cache[player_stats_cache_key(parsed["id"], season)] = {
                     "season": season,
@@ -572,8 +611,10 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
         cp_copy = dict(cp)
         cp_id = int(cp_copy.get("id") or -1)
         api_match = api_by_id.get(cp_id)
+        # This runs when api match.
         if api_match:
             consumed_api_ids.add(cp_id)
+            # This runs when api match.get('statistics').
             if api_match.get("statistics"):
                 cp_copy["statistics"] = api_match["statistics"]
             if api_match.get("photo") and not cp_copy.get("photo"):
@@ -599,6 +640,7 @@ def get_league_players_pool(league_obj: dict, min_scale: int = 1) -> list[dict]:
     return balanced
 
 
+# Handles get draft pool for chosen leagues.
 def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: int = 8) -> list[dict]:
     """Build the unified draft pool from the active league's chosen leagues and value contracts per specification."""
     norm_leagues = normalize_chosen_leagues(chosen_leagues)
@@ -614,6 +656,7 @@ def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: i
         lg_players = get_league_players_pool(lg, min_scale=per_league_scale)
         for p in lg_players:
             pid = p["id"]
+            # This runs when pid is included in already processed identifiers.
             if pid in seen_ids:
                 pid = int(str(lg["id"])) * 1000000 + pid
                 p = dict(p, id=pid)
@@ -636,9 +679,7 @@ def get_draft_pool_for_chosen_leagues(chosen_leagues: list[dict], total_teams: i
     return valued_pool
 
 
-# ---------------------------------------------------------------------------
 # Weekly Squad Player Fixtures (Mon–Sun) with API-Football + Cached Fallback
-# ---------------------------------------------------------------------------
 
 WEEKDAY_SPECS: list[tuple[int, str, str]] = [
     (0, "MON", "Monday"),
@@ -854,12 +895,14 @@ _LEAGUE_FALLBACK_CLUBS: dict[str, list[str]] = {
 }
 
 
+# Handles fold ascii.
 def _fold_ascii(text: str | None) -> str:
     folded = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii").lower()
     cleaned = re.sub(r"[^a-z0-9\s]", " ", folded)
     return " ".join(cleaned.split())
 
 
+# Handles canonical club key.
 def _canonical_club_key(club_name: str | None) -> str:
     norm = _fold_ascii(club_name)
     if not norm:
@@ -867,11 +910,14 @@ def _canonical_club_key(club_name: str | None) -> str:
     return _CLUB_CANONICAL_ALIASES.get(norm, norm)
 
 
+# Handles get club short code.
 def get_club_short_code(club_name: str | None) -> str:
     canon = _canonical_club_key(club_name)
+    # This runs when canon is included in _CLUB_SHORT_CODES.
     if canon in _CLUB_SHORT_CODES:
         return _CLUB_SHORT_CODES[canon]
     raw_norm = _fold_ascii(club_name)
+    # This runs when raw norm is included in _CLUB_SHORT_CODES.
     if raw_norm in _CLUB_SHORT_CODES:
         return _CLUB_SHORT_CODES[raw_norm]
 
@@ -881,22 +927,27 @@ def get_club_short_code(club_name: str | None) -> str:
         tokens = [tok for tok in raw_norm.split() if tok]
     if not tokens:
         return "OPP"
+    # This runs when the number of tokens equals 1.
     if len(tokens) == 1:
         return tokens[0][:3].upper()
+    # This runs when the number of tokens is at least 3.
     if len(tokens) >= 3:
         return "".join(t[0] for t in tokens[:3]).upper()
     # Two words (e.g. "Crystal Palace" -> "CRY" or initials + second word letters)
     first, second = tokens[0], tokens[1]
+    # This runs when the number of first is at most 2.
     if len(first) <= 2:
         return (first + second)[:3].upper()
     return (first[:2] + second[0]).upper()
 
 
+# Handles deterministic int.
 def _deterministic_int(seed_text: str) -> int:
     digest = hashlib.sha256(seed_text.encode("utf-8")).hexdigest()
     return int(digest[:12], 16)
 
 
+# Handles build curated player index.
 def _build_curated_player_index() -> tuple[dict[int, tuple[str, str]], dict[str, tuple[str, str]], dict[str, str]]:
     by_id: dict[int, tuple[str, str]] = {}
     by_name: dict[str, tuple[str, str]] = {}
@@ -908,9 +959,11 @@ def _build_curated_player_index() -> tuple[dict[int, tuple[str, str]], dict[str,
             if not club:
                 continue
             pid = cp.get("id")
+            # This runs when pid has the expected int format.
             if isinstance(pid, int):
                 by_id[pid] = (club, str(lid))
             pname = _fold_ascii(cp.get("name"))
+            # This runs when pname.
             if pname:
                 by_name[pname] = (club, str(lid))
             club_to_lid[_canonical_club_key(club)] = str(lid)
@@ -920,6 +973,7 @@ def _build_curated_player_index() -> tuple[dict[int, tuple[str, str]], dict[str,
     return by_id, by_name, club_to_lid
 
 
+# Handles resolve player club and league.
 def resolve_player_club_and_league(
     player: dict,
     league_name_by_id: dict[str, str],
@@ -953,6 +1007,7 @@ def resolve_player_club_and_league(
 
     role = str(player.get("role") or "")
     role_club = None
+    # This runs when '•' is included in role.
     if "•" in role:
         candidate = role.split("•", 1)[1].strip()
         cand_fold = _fold_ascii(candidate)
@@ -982,6 +1037,7 @@ def resolve_player_club_and_league(
     return club_name, lid, lname
 
 
+# Handles fetch league weekly fixtures cached.
 def _fetch_league_weekly_fixtures_cached(
     league_id: str,
     week_start: date,
@@ -997,6 +1053,7 @@ def _fetch_league_weekly_fixtures_cached(
     if isinstance(cached, dict) and "status" in cached:
         return str(cached.get("status")), list(cached.get("fixtures") or []), cached.get("status") == "blocked"
 
+    # This runs when skip network.
     if skip_network:
         return "skipped", [], True
 
@@ -1020,6 +1077,7 @@ def _fetch_league_weekly_fixtures_cached(
             return "network_error", [], True
 
         errors = payload.get("errors")
+        # This runs when errors.
         if errors:
             # Plan / season / daily-limit restriction from API-Football
             err_str = str(errors).lower()
@@ -1043,6 +1101,7 @@ def _fetch_league_weekly_fixtures_cached(
                 continue
             try:
                 dt = datetime.fromisoformat(raw_iso.replace("Z", "+00:00"))
+                # This runs when dt.tzinfo is available.
                 if dt.tzinfo is not None:
                     dt = dt.astimezone()
                 local_date = dt.date()
@@ -1074,6 +1133,7 @@ def _fetch_league_weekly_fixtures_cached(
                 "away_goals": goals.get("away"),
             })
 
+        # This runs when parsed.
         if parsed:
             set_cached(week_key, {"status": "ok", "fixtures": parsed})
             return "ok", parsed, False
@@ -1085,6 +1145,7 @@ def _fetch_league_weekly_fixtures_cached(
 BOT_SMART_LOCK_THRESHOLD = 7
 
 
+# Handles match kickoff datetime.
 def _match_kickoff_datetime(match_date: date, kickoff: str | None) -> datetime:
     raw = (kickoff or "15:00").strip()
     try:
@@ -1096,6 +1157,7 @@ def _match_kickoff_datetime(match_date: date, kickoff: str | None) -> datetime:
     return datetime(match_date.year, match_date.month, match_date.day, hour, minute)
 
 
+# Handles format match item.
 def _format_match_item(
     player_club: str,
     opponent_club: str,
@@ -1126,6 +1188,7 @@ def _format_match_item(
     live_codes = {"1H", "HT", "2H", "ET", "P", "LIVE"}
     postponed_codes = {"PST", "CANC", "ABD", "TBD"}
 
+    # This runs when source equals 'api'.
     if source == "api":
         is_passed = (status_short in finished_codes) or (
             status_short not in postponed_codes
@@ -1136,14 +1199,17 @@ def _format_match_item(
             cur_now >= kickoff_dt + timedelta(hours=2)
         )
 
+    # This runs when is passed and (home goals is missing or empty.
     if is_passed and (home_goals is None or away_goals is None):
         seed_id = match_key or f"{week_start.isoformat()}:{day_index}:{home_team}:{away_team}"
         home_goals, away_goals = generate_deterministic_match_score(seed_id)
         status_short = "FT"
 
+    # This runs when is passed and home goals is available and (away goals is available).
     if is_passed and home_goals is not None and away_goals is not None:
         time_or_state = status_short if status_short in finished_codes else "FT"
         matchup = f"{home_team} {home_goals}–{away_goals} {away_team}"
+    # This runs when status short is included in live codes and home goals is available and (away goals is available).
     elif status_short in live_codes and home_goals is not None and away_goals is not None:
         time_or_state = f"LIVE ({status_short})"
         matchup = f"{home_team} {home_goals}–{away_goals} {away_team}"
@@ -1177,6 +1243,7 @@ def _format_match_item(
     }
 
 
+# Handles build fallback league schedule.
 def _build_fallback_league_schedule(
     league_id: str,
     league_name: str,
@@ -1195,6 +1262,7 @@ def _build_fallback_league_schedule(
 
     for cp in CURATED_LEAGUE_PLAYERS.get(league_id, []):
         role = cp.get("role") or ""
+        # This runs when '•' is included in role.
         if "•" in role:
             c_name = role.split("•", 1)[1].strip()
             ck = _canonical_club_key(c_name)
@@ -1217,6 +1285,7 @@ def _build_fallback_league_schedule(
         f"Racing {league_name}",
     ]
     for g_club in generic_extras:
+        # This runs when the number of base clubs is at least 8 and the number of base clubs % 2 equals 0.
         if len(base_clubs) >= 8 and len(base_clubs) % 2 == 0:
             break
         ck = _canonical_club_key(g_club)
@@ -1224,6 +1293,7 @@ def _build_fallback_league_schedule(
             base_clubs.append(g_club)
             seen_keys.add(ck)
 
+    # This runs when the number of base clubs % 2 equals 1.
     if len(base_clubs) % 2 == 1:
         filler = f"{league_name} FC"
         base_clubs.append(filler)
@@ -1256,9 +1326,11 @@ def _build_fallback_league_schedule(
         fx_key = f"fb:{league_id}:{week_iso}:wk:{pair_idx // 2}"
 
         match_dt = _match_kickoff_datetime(week_start + timedelta(days=day_idx), kickoff)
+        # This runs when cur now is at least match dt + timedelta(hours=2).
         if cur_now >= match_dt + timedelta(hours=2):
             st_short = "FT"
             hg, ag = generate_deterministic_match_score(fx_key)
+        # This runs when cur now is at least match dt.
         elif cur_now >= match_dt:
             st_short = "LIVE"
             hg, ag = generate_deterministic_match_score(fx_key)
@@ -1292,11 +1364,13 @@ def _build_fallback_league_schedule(
         base_clubs,
         key=lambda c: _deterministic_int(f"midweek:{league_id}:{week_iso}:{_canonical_club_key(c)}"),
     )
+    # This runs when the number of midweek order is at least 4.
     if len(midweek_order) >= 4:
         has_dup = any(
             frozenset((_canonical_club_key(midweek_order[i]), _canonical_club_key(midweek_order[i + 1]))) in weekend_pair_keys
             for i in range(0, len(midweek_order) - 1, 2)
         )
+        # This runs when has dup.
         if has_dup:
             midweek_order = midweek_order[1:] + midweek_order[:1]
 
@@ -1319,9 +1393,11 @@ def _build_fallback_league_schedule(
         fx_key = f"fb:{league_id}:{week_iso}:mw:{m_idx}"
 
         match_dt = _match_kickoff_datetime(week_start + timedelta(days=m_day), m_kickoff)
+        # This runs when cur now is at least match dt + timedelta(hours=2).
         if cur_now >= match_dt + timedelta(hours=2):
             st_short = "FT"
             hg, ag = generate_deterministic_match_score(fx_key)
+        # This runs when cur now is at least match dt.
         elif cur_now >= match_dt:
             st_short = "LIVE"
             hg, ag = generate_deterministic_match_score(fx_key)
@@ -1356,6 +1432,7 @@ def _build_fallback_league_schedule(
     return finalized, base_clubs
 
 
+# Handles build league weekly context.
 def _build_league_weekly_context(
     active_league: dict | None,
     extra_players: list[dict] | None = None,
@@ -1371,9 +1448,11 @@ def _build_league_weekly_context(
     if isinstance(active_league, dict):
         chosen = active_league.get("leagues") or []
         for idx, lg in enumerate(chosen):
+            # This runs when a the league record has the expected dict format and a the league record.get('id').
             if isinstance(lg, dict) and lg.get("id"):
                 lid_str = str(lg["id"]).strip()
                 league_name_by_id[lid_str] = (lg.get("name") or f"League {lid_str}").strip()
+                # This runs when idx equals 0.
                 if idx == 0:
                     default_lid = lid_str
 
@@ -1410,6 +1489,7 @@ def _build_league_weekly_context(
         )
         league_name_by_id.setdefault(lid, lname)
         resolved_by_obj[id(pl)] = (club_name, lid, lname)
+        # This runs when club name.
         if club_name:
             clubs_by_lid.setdefault(lid, []).append(club_name)
         if lid not in needed_lids:
@@ -1424,8 +1504,10 @@ def _build_league_weekly_context(
         status, fx_list, blocked = _fetch_league_weekly_fixtures_cached(
             lid, week_start, week_end, skip_network=api_blocked
         )
+        # This runs when blocked.
         if blocked:
             api_blocked = True
+        # This runs when status equals 'ok' and fx list.
         if status == "ok" and fx_list:
             api_fixtures_by_lid[lid] = fx_list
 
@@ -1441,7 +1523,9 @@ def _build_league_weekly_context(
 
     api_fixture_stats_mem: dict[int, dict] = {}
 
+    # Handles score match for player.
     def score_match_for_player(pl: dict, pos_code: str, m_item: dict) -> dict:
+        # This runs when m item.get('home goals') is available and m item.get('away goals') is available.
         if m_item.get("home_goals") is not None and m_item.get("away_goals") is not None:
             hg = int(m_item["home_goals"])
             ag = int(m_item["away_goals"])
@@ -1457,6 +1541,7 @@ def _build_league_weekly_context(
             if fx_int not in api_fixture_stats_mem:
                 api_fixture_stats_mem[fx_int] = fetch_fixture_player_stats_cached(fx_int, skip_network=False)
             fx_stats = api_fixture_stats_mem[fx_int]
+            # This runs when fx stats.get('status') equals 'blocked'.
             if fx_stats.get("status") == "blocked":
                 nonlocal_blocked = True
             if not nonlocal_blocked and fx_stats.get("status") == "ok":
@@ -1464,15 +1549,19 @@ def _build_league_weekly_context(
                 by_nm = fx_stats.get("by_name") or {}
                 cand_ids = []
                 for k_id in ("original_player_id", "id"):
+                    # This runs when pl.get(k id) is available.
                     if pl.get(k_id) is not None:
                         cand_ids.append(str(pl[k_id]))
                 m_ph = _PHOTO_PLAYER_ID_RE.search(str(pl.get("photo") or ""))
+                # This runs when m ph.
                 if m_ph:
                     cand_ids.append(m_ph.group(1))
                 stat_hit = next((by_pid[cid] for cid in cand_ids if cid in by_pid), None)
+                # This runs when stat hit is missing.
                 if stat_hit is None:
                     p_nm = (pl.get("name") or "").strip().lower()
                     stat_hit = by_nm.get(p_nm)
+                # This runs when stat hit has the expected dict format.
                 if isinstance(stat_hit, dict):
                     return calculate_match_fantasy_points(
                         stat_hit,
@@ -1488,8 +1577,10 @@ def _build_league_weekly_context(
             team_conceded=team_conceded,
         )
 
+    # Handles build player schedule.
     def build_player_schedule(pl: dict, slot_pos_code: str | None = None) -> list[dict]:
         meta = resolved_by_obj.get(id(pl))
+        # This runs when meta is missing.
         if meta is None:
             meta = resolve_player_club_and_league(pl, league_name_by_id, default_league_id=default_lid)
             if meta[1] not in fallback_by_lid:
@@ -1502,10 +1593,12 @@ def _build_league_weekly_context(
         matches_by_day: dict[int, list[dict]] = {d_idx: [] for d_idx, _, _ in WEEKDAY_SPECS}
         api_fx = api_fixtures_by_lid.get(lid)
 
+        # This runs when api fx and club name.
         if api_fx and club_name:
             target_key = _canonical_club_key(club_name)
             for fx in api_fx:
                 fx_key = f"api:{fx.get('fixture_id') or (fx['date_iso'] + ':' + fx['home_key'] + ':' + fx['away_key'])}"
+                # This runs when fx['home key'] equals target key.
                 if fx["home_key"] == target_key:
                     matches_by_day[fx["day_index"]].append(
                         _format_match_item(
@@ -1516,6 +1609,7 @@ def _build_league_weekly_context(
                             fixture_id=fx.get("fixture_id"), source="api", now=cur_now,
                         )
                     )
+                # This runs when fx['away key'] equals target key.
                 elif fx["away_key"] == target_key:
                     matches_by_day[fx["day_index"]].append(
                         _format_match_item(
@@ -1542,6 +1636,7 @@ def _build_league_weekly_context(
             day_matches: list[dict] = []
             for m_raw in matches_by_day[d_idx]:
                 m_copy = dict(m_raw)
+                # This runs when m copy.get('is passed').
                 if m_copy.get("is_passed"):
                     score_res = score_match_for_player(pl, eff_pos, m_copy)
                     m_copy["points"] = int(score_res["points"])
@@ -1581,6 +1676,7 @@ def _build_league_weekly_context(
     }
 
 
+# Handles annotate user player locks.
 def _annotate_user_player_locks(
     player: dict,
     week_schedule: list[dict],
@@ -1598,6 +1694,7 @@ def _annotate_user_player_locks(
                 and locked_entry is not None
                 and str(locked_entry.get("match_key")) == str(m.get("match_key"))
             )
+            # This runs when is locked match and locked entry is available.
             if is_locked_match and locked_entry is not None:
                 m["points"] = int(locked_entry.get("points", m.get("points") or 0))
             can_lock = bool(is_starting_xi and m.get("is_passed") and locked_entry is None)
@@ -1608,19 +1705,24 @@ def _annotate_user_player_locks(
             m["is_locked_out"] = is_locked_out
 
             tip = m.get("base_tooltip") or m.get("tooltip") or ""
+            # This runs when m.get('is passed') and m.get('points') is available.
             if m.get("is_passed") and m.get("points") is not None:
                 pts_val = int(m["points"])
                 pts_word = "pt" if abs(pts_val) == 1 else "pts"
                 stat_txt = f" ({m['stat_summary']})" if m.get("stat_summary") else ""
                 tip = f"{tip} • {pts_val} {pts_word}{stat_txt}"
+                # This runs when is locked match.
                 if is_locked_match:
                     tip = f"{tip} • LOCKED IN"
+                # This runs when can lock.
                 elif can_lock:
                     tip = f"{tip} • Click to lock in points"
+                # This runs when is locked out and locked entry.
                 elif is_locked_out and locked_entry:
                     tip = f"{tip} • Locked out ({locked_entry.get('day_short')} locked)"
                 elif not is_starting_xi:
                     tip = f"{tip} • Bench/Taxi (Starting XI locks only)"
+            # This runs when is locked out and locked entry.
             elif is_locked_out and locked_entry:
                 tip = f"{tip} • Locked out ({locked_entry.get('day_short')} locked)"
             m["tooltip"] = tip
@@ -1628,6 +1730,7 @@ def _annotate_user_player_locks(
     player["week_schedule"] = week_schedule
 
 
+# Handles sync bot weekly locks.
 def _sync_bot_weekly_locks(active_league: dict, ctx: dict) -> bool:
     """
     Evaluate passed matches chronologically for every AI bot team's Starting XI players.
@@ -1661,6 +1764,7 @@ def _sync_bot_weekly_locks(active_league: dict, ctx: dict) -> bool:
             if not isinstance(slot_entry, dict):
                 continue
             pl = slot_entry.get("player")
+            # This runs when not isinstance(pl, dict) or pl.get('id') is missing.
             if not isinstance(pl, dict) or pl.get("id") is None:
                 continue
             pid_str = str(pl["id"])
@@ -1693,8 +1797,10 @@ def _sync_bot_weekly_locks(active_league: dict, ctx: dict) -> bool:
                     changed = True
                     break
 
+    # This runs when changed.
     if changed:
         league_code = str(active_league.get("code") or "").strip()
+        # This runs when league code.
         if league_code:
             from services.draft_service import save_league_draft_state
             save_league_draft_state(league_code, draft_state)
@@ -1702,6 +1808,7 @@ def _sync_bot_weekly_locks(active_league: dict, ctx: dict) -> bool:
     return changed
 
 
+# Handles compute weekly standings snapshot.
 def _compute_weekly_standings_snapshot(active_league: dict | None, week_start: date, week_end: date) -> dict:
     week_iso = week_start.isoformat()
     week_label = f"{week_start.strftime('%b')} {week_start.day} – {week_end.strftime('%b')} {week_end.day}"
@@ -1790,6 +1897,7 @@ def _compute_weekly_standings_snapshot(active_league: dict | None, week_start: d
     }
 
 
+# Handles evaluate league weekly state.
 def evaluate_league_weekly_state(
     active_league: dict | None,
     team_summary: dict | None = None,
@@ -1835,6 +1943,7 @@ def evaluate_league_weekly_state(
     return weekly_state
 
 
+# Handles enrich team summary with weekly matches.
 def enrich_team_summary_with_weekly_matches(
     team_summary: dict,
     active_league: dict | None = None,
@@ -1850,6 +1959,7 @@ def enrich_team_summary_with_weekly_matches(
     return team_summary
 
 
+# Handles lock user player match.
 def lock_user_player_match(
     league_code: str,
     user,
@@ -1890,8 +2000,8 @@ def lock_user_player_match(
         ),
         None,
     )
+    # This runs when xi slot is missing.
     if xi_slot is None:
-        # Check if player is on Bench or Taxi Squad for a clear message
         for reserve_key in ("bench_rosters", "taxi_rosters"):
             r_map = draft_state.get(reserve_key) if isinstance(draft_state.get(reserve_key), dict) else {}
             for s in (r_map.get("user") or []):
@@ -1925,9 +2035,11 @@ def lock_user_player_match(
                 matched_day = day
                 matched_game = m
                 break
+        # This runs when the matching fixture is available.
         if matched_game is not None:
             break
 
+    # This runs when the matching fixture is missing or empty.
     if matched_game is None or matched_day is None:
         return None, "Selected match was not found on this player's schedule for the current week."
 

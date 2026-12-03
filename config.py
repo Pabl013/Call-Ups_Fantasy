@@ -1,14 +1,17 @@
+# Defines application configuration settings.
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
 
+# This stops startup when the secret key or security password salt is missing.
 if not os.environ.get("SECRET_KEY") or not os.environ.get("SECURITY_PASSWORD_SALT"):
     raise RuntimeError(
         "Missing SECRET_KEY or SECURITY_PASSWORD_SALT environment variables. "
     )
 
 API_KEY = os.environ.get("API_FOOTBALL_KEY")
+# This stops startup when the API key is missing.
 if not API_KEY:
     raise RuntimeError("API_FOOTBALL_KEY is missing. Check your .env file.")
 
@@ -21,6 +24,7 @@ LEAGUES_FILE = "leagues.json"
 CACHE_FILE = "api_cache.json"
 
 
+# Defines environment configuration
 class Config:
     SECRET_KEY = os.environ["SECRET_KEY"]
 

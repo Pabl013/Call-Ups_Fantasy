@@ -1,3 +1,4 @@
+/* Styles the new league page. */
 :root {
     --apple-dark: #314f8b;
     --apple-surface: #1d1d1f;
@@ -85,6 +86,7 @@ body {
     gap: 1.1rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .nav-links { gap: 2.25rem; }
 }
@@ -117,6 +119,7 @@ body {
     font-weight: 500;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 640px) {
     .nav-user-handle { display: inline-block; }
 }
@@ -138,6 +141,7 @@ body {
     color: #ffffff;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 900px) {
     .glass {
         height: auto;
@@ -222,9 +226,11 @@ body {
     background-image: linear-gradient(180deg, #ffffff 0%, #a1a1a6 100%);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-title { font-size: 4.5rem; }
 }
+/* Adjusts layout for smaller screens. */
 @media (min-width: 1024px) {
     .hero-title { font-size: 5.5rem; }
 }
@@ -238,6 +244,7 @@ body {
     line-height: 1.6;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-subtitle { font-size: 1.5rem; }
 }
@@ -249,6 +256,7 @@ body {
     gap: 1.5rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .bento-container {
         grid-template-columns: 1fr 1fr;
@@ -265,6 +273,7 @@ body {
     overflow: hidden;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .bento-card { padding: 3.5rem; }
 }
@@ -827,6 +836,7 @@ body {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .unified-card-header {
         flex-direction: row;
@@ -857,6 +867,7 @@ body {
     gap: 2rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .unified-card-grid {
         grid-template-columns: 1fr 1fr;
@@ -892,6 +903,7 @@ body {
     justify-content: space-between;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .unified-card-footer {
         flex-direction: row;
@@ -967,6 +979,7 @@ body {
     justify-content: space-between;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .teams-section-header {
         flex-direction: row;
@@ -1004,6 +1017,7 @@ body {
     border: 1px solid rgba(52, 199, 89, 0.35);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 640px) {
     .user-team-card {
         flex-direction: row;
@@ -1092,6 +1106,7 @@ body {
     transition: border-color 0.2s ease, background 0.2s ease;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 640px) {
     .bot-team-card {
         flex-direction: row;

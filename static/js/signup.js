@@ -1,5 +1,7 @@
+// Validates and submits signup information.
 const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
+// Handles submit signup form.
 function submitSignupForm(event) {
     const usernameInput = document.getElementById('username');
     const emailInput = document.getElementById('email');
@@ -54,6 +56,7 @@ function submitSignupForm(event) {
     return true;
 }
 
+// Handles show error.
 function showError(message) {
     const errorBox = document.getElementById('clientErrorBox');
     if (errorBox) {

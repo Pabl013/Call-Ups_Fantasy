@@ -1,3 +1,4 @@
+/* Styles the signup page. */
 :root {
     --apple-dark: #314f8b;
     --apple-surface: #1d1d1f;
@@ -97,6 +98,7 @@ button, input[type="submit"] {
     gap: 2.5rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .nav-links { display: flex; }
 }
@@ -113,6 +115,7 @@ button, input[type="submit"] {
     color: #ffffff;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 900px) {
     .glass {
         height: auto;
@@ -176,6 +179,7 @@ button, input[type="submit"] {
     background-image: linear-gradient(180deg, #ffffff 0%, #a1a1a6 100%);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .hero-title { font-size: 3.75rem; }
 }
@@ -204,6 +208,7 @@ button, input[type="submit"] {
     box-sizing: border-box;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (max-width: 640px) {
     .signup-block {
         padding: 2.25rem 1.5rem;
@@ -359,6 +364,7 @@ button, input[type="submit"] {
     margin-bottom: 4rem;
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .footer-grid { grid-template-columns: repeat(4, 1fr); }
 }
@@ -396,6 +402,7 @@ button, input[type="submit"] {
     color: var(--apple-muted);
 }
 
+/* Adjusts layout for smaller screens. */
 @media (min-width: 768px) {
     .footer-bottom {
         flex-direction: row;

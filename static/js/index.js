@@ -1,3 +1,5 @@
+// Adds landing page scroll reveal behavior.
+// Initializes page behavior.
 document.addEventListener("DOMContentLoaded", () => {
     const reveals = document.querySelectorAll(".reveal");
 

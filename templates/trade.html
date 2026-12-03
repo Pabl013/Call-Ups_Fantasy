@@ -1,3 +1,4 @@
+<!-- Renders the page layout and user interface. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,6 +16,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/trade.css') }}">
 </head>
+<!-- Contains the page body. -->
 <body>
 
     <!-- imports the navigation bar -->
@@ -50,6 +52,7 @@
                         <div class="inline-league-switcher">
                             <span class="switcher-caption">Open League:</span>
                             {% for lg_item in user_leagues %}
+                                <!-- Collects user form input. -->
                                 <form action="{{ url_for('select_league', league_code=lg_item.code) }}" method="POST" style="display: inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="next" value="trade">
