@@ -26,25 +26,51 @@
                 Experience the world's most elite fantasy soccer game.
             </p>
             
-            <div class="button-group justify-center">
-                {% if current_user.is_authenticated %}
-                    <a href="{{ url_for('index') }}" class="btn-ultra">
-                        Go to Dashboard
-                    </a>
-                    <a href="{{ url_for('security.logout') }}" class="btn-glass-ultra">
-                        Log out
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
-                    </a>
-                {% else %}
-                    <a href="{{ url_for('security.register') }}" class="btn-ultra">
-                        Sign up
-                    </a>
-                    <a href="{{ url_for('security.login') }}" class="btn-glass-ultra">
-                        Log in
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
-                    </a>
-                {% endif %}
-            </div>
+           <div class="button-group justify-center">
+
+    {% if current_user.is_authenticated %}
+
+        <a href="{{ url_for('index') }}" class="btn-ultra">
+            Go to Dashboard
+        </a>
+
+        <form action="{{ url_for('security.logout') }}" method="POST" style="margin: 0;">
+
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <button type="submit" class="btn-glass-ultra" style="cursor: pointer;">
+                Log out
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="2.5"
+                          d="M9 5l7 7-7 7">
+                    </path>
+                </svg>
+            </button>
+
+        </form>
+
+    {% else %}
+
+        <a href="{{ url_for('security.register') }}" class="btn-ultra">
+            Sign up
+        </a>
+
+        <a href="{{ url_for('security.login') }}" class="btn-glass-ultra">
+            Log in
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2.5"
+                      d="M9 5l7 7-7 7">
+                </path>
+            </svg>
+        </a>
+
+    {% endif %}
+
+</div>
         </div>
 
         <div class="container reveal delay-200">
@@ -142,7 +168,7 @@
                     <ul>
                         <li><a href="#">Newsroom</a></li>
                         <li><a href="#">Careers</a></li>
-                        <li><a href="#">Privacy</a></li>
+                      <li><a href="{{ url_for('privacy_policy') }}">Privacy</a></li>
                     </ul>
                 </div>
             </div>
@@ -151,22 +177,19 @@
 
     <p>Copyright &copy; 2026 Call-Ups Fantasy. All rights reserved.</p>
 
-    <div class="footer-legal-links">
+   <div class="footer-legal-links">
 
-        <a href="#" class="privacy-link">
-            Privacy Policy
-        </a>
+    <a href="{{ url_for('privacy_policy') }}" class="privacy-link">
+        Privacy Policy
+    </a>
 
-        <span class="divider"></span>
+    <span class="divider"></span>
 
-        <a href="#">Terms of Use</a>
+    <a href="{{ url_for('terms_of_service') }}">
+        Terms of Service
+    </a>
 
-        <span class="divider"></span>
-
-        <a href="#">Legal</a>
-
-       </div>
-
+</div>
        </div>
      </div>
     </footer>

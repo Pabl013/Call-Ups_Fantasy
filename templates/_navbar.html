@@ -24,9 +24,13 @@
                     <span class="nav-user-handle">
                         @{{ current_user.username }}
                     </span>
-                    <a href="{{ url_for('security.logout') }}" class="nav-logout-pill">
-                        Log out
-                    </a>
+                   <form action="{{ url_for('security.logout') }}" method="POST" style="margin: 0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <button type="submit" class="nav-logout-pill" style="cursor: pointer;">
+        Log out
+    </button>
+</form>
                 </div>
             {% else %}
                 <div class="flex items-center gap-4">

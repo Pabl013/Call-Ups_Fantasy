@@ -13,6 +13,7 @@
 
     <!-- Stylesheet -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/draftRoom.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
 </head>
 <body>
 
@@ -378,6 +379,18 @@
 
         </div>
     </main>
+
+<footer style="text-align: center; padding: 25px;">
+    <p>&copy; 2026 Call-Ups Fantasy</p>
+
+    <div class="footer-legal-links">
+        <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a>
+        <span>|</span>
+        <a href="{{ url_for('terms_of_service') }}">Terms of Service</a>
+    </div>
+</footer>
+
+<!-- Floating Live Draft Toast -->
 
     <!-- Floating Live Draft Toast -->
     <div id="draftLiveToast" class="draft-live-toast" style="display: none;"></div>

@@ -53,6 +53,7 @@ from services.league_service import (
     recruit_player_to_user_team,
     resolve_user_active_league,
     save_leagues,
+    update_team_customization,
 )
 
 # ---------------------------------------------------------------------------
@@ -88,7 +89,6 @@ def index():
         active_tab="dashboard",
     )
 
-
 @auth_required()
 def team_page():
     active_league, user_leagues = resolve_user_active_league(current_user)
@@ -96,15 +96,25 @@ def team_page():
     enrich_team_summary_with_weekly_matches(team_summary, active_league)
     weekly_state = team_summary.get("weekly_state") or evaluate_league_weekly_state(active_league)
 
+    # Retrieve the user's team customization
+    user_team = None
+
+    if active_league:
+        user_team = next(
+            (team for team in active_league["teams"]
+             if team.get("id") == "user"),
+            None
+        )
+
     return render_template(
         "team.html",
         user_leagues=user_leagues,
         user_league=active_league,
         team_summary=team_summary,
         weekly_state=weekly_state,
+        user_team=user_team,
         active_tab="team",
     )
-
 
 @auth_required()
 def players_page():
@@ -621,6 +631,33 @@ def api_finalize_trade():
 def page_not_found(error):
     return render_template("404.html"), 404
 
+def privacy_policy():
+    return render_template("privacy.html")
+
+
+def terms_of_service():
+    return render_template("terms.html")
+
+@auth_required()
+def customize_team():
+
+    league_code = request.form.get("league_code", "")
+    new_name = request.form.get("team_name", "")
+    new_color = request.form.get("logo_color", "")
+
+    error = update_team_customization(
+        league_code,
+        current_user,
+        new_name,
+        new_color
+    )
+
+    if error:
+        flash(error, "error")
+    else:
+        flash("Team customization updated successfully!", "info")
+
+    return redirect(url_for("team_page", league=league_code))
 
 # ---------------------------------------------------------------------------
 # Route Registration
@@ -631,6 +668,10 @@ def register_routes(app: Flask) -> None:
     # Public & Auth Redirects
     app.add_url_rule("/", view_func=landingPage)
     app.add_url_rule("/register", view_func=register_redirect)
+    app.add_url_rule("/privacy", view_func=privacy_policy)
+    app.add_url_rule("/terms", view_func=terms_of_service)
+    app.add_url_rule("/team/customize", view_func=customize_team, methods=["POST"]
+)
 
     # Dashboard, Team & Player Scouting
     app.add_url_rule("/home", view_func=index, methods=["GET", "POST"])

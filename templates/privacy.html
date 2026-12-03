@@ -4,6 +4,7 @@
 <head>
 
     <meta charset="UTF-8">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Privacy Policy | Call-Ups Fantasy</title>
@@ -20,24 +21,15 @@
         <h1>Call-Ups Fantasy</h1>
 
         <nav>
+            <a href="{{ url_for('index') }}">Home</a>
 
-            <a href="{{ url_for('landingPage') }}">Home</a>
+            <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a>
 
-            {% if current_user.is_authenticated %}
-
-                <a href="{{ url_for('index') }}">Dashboard</a>
-
-            {% else %}
-
-                <a href="{{ url_for('security.login') }}">Login</a>
-
-                <a href="{{ url_for('security.register') }}">Sign Up</a>
-
-            {% endif %}
-
+            <a href="{{ url_for('terms_of_service') }}">Terms of Service</a>
         </nav>
 
     </header>
+
 
     <main class="privacy-container">
 
@@ -45,177 +37,929 @@
 
             <h1>Privacy Policy</h1>
 
-            <p>Last updated: November 27, 2026</p>
+            <p>Last updated: December 2, 2026</p>
 
         </div>
 
+
+        <!-- Introduction -->
+
         <section>
 
-            <h2>1. Introduction</h2>
+            <h2>Introduction</h2>
 
             <p>
-                Call-Ups Fantasy is a fantasy football web application
-                developed as part of the SOEN 287 course at Concordia
-                University.
+                This Privacy Policy describes how Call-Ups Fantasy collects,
+                uses, stores, and protects Your personal information when
+                You use the Service.
             </p>
 
             <p>
-                This Privacy Policy explains what information our
-                application collects, how it is used, and how it is stored.
+                Call-Ups Fantasy is an academic web application developed
+                as part of the SOEN 287 Web Programming course at
+                Concordia University.
+            </p>
+
+            <p>
+                We use Your Personal Data to provide and improve the
+                functionality of the Service.
+            </p>
+
+            <p>
+                This Privacy Policy was created with the assistance of the
+                <a href="https://www.termsfeed.com/privacy-policy-generator/"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    TermsFeed Privacy Policy Generator
+                </a>
+                and adapted to reflect the academic nature and functionality
+                of Call-Ups Fantasy.
             </p>
 
         </section>
 
-        <section>
 
-            <h2>2. Information We Collect</h2>
+        <!-- Table of contents -->
 
-            <p>Our application collects the following information:</p>
+        <section id="contents">
+
+            <h2>Table of Contents</h2>
+
+            <ol class="toc-list">
+
+                <li>
+                    <a href="#interpretation-and-definitions">
+                        Interpretation and Definitions
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#collecting-and-using-your-personal-information">
+                        Collecting and Using Your Personal Information
+                    </a>
+
+                    <ul>
+
+                        <li>
+                            <a href="#types-of-data-collected">
+                                Types of Data Collected
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#use-of-your-personal-data">
+                                Use of Your Personal Data
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#retention-of-your-personal-data">
+                                Retention of Your Personal Data
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#transfer-of-your-personal-data">
+                                Transfer of Your Personal Data
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#delete-your-personal-data">
+                                Delete Your Personal Data
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#disclosure-of-your-personal-data">
+                                Disclosure of Your Personal Data
+                            </a>
+                        </li>
+
+                        <li>
+                            <a href="#security-of-your-personal-data">
+                                Security of Your Personal Data
+                            </a>
+                        </li>
+
+                    </ul>
+
+                </li>
+
+                <li>
+                    <a href="#third-party-services">
+                        Third-Party Services
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#canadian-privacy-rights">
+                        Canadian Privacy Rights
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#do-not-track">
+                        Do Not Track Policy
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#children-privacy">
+                        Children's and Minors' Privacy
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#external-links">
+                        Links to Other Websites
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#changes">
+                        Changes to This Privacy Policy
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#contact">
+                        Contact Us
+                    </a>
+                </li>
+
+            </ol>
+
+        </section>
+
+
+        <!-- Section 1 -->
+
+        <section id="interpretation-and-definitions">
+
+            <h2>1. Interpretation and Definitions</h2>
+
+            <h3>Interpretation</h3>
+
+            <p>
+                Words whose initial letters are capitalized have meanings
+                defined under the following conditions. These definitions
+                have the same meaning whether they appear in singular
+                or plural form.
+            </p>
+
+            <h3>Definitions</h3>
+
+            <p>For the purposes of this Privacy Policy:</p>
 
             <ul>
-                <li>Username and email address.</li>
-                <li>Account authentication information.</li>
-                <li>Fantasy league names and configurations.</li>
-                <li>Team names and team ownership information.</li>
-                <li>Session information.</li>
-                <li>Football player search queries.</li>
+
+                <li>
+                    <strong>Account:</strong>
+                    A unique account created for You to access the Service
+                    or certain features of the Service.
+                </li>
+
+                <li>
+                    <strong>Call-Ups Fantasy:</strong>
+                    The academic fantasy football web application developed
+                    as part of the SOEN 287 course at Concordia University.
+                </li>
+
+                <li>
+                    <strong>Cookies:</strong>
+                    Small files stored on Your device that allow the
+                    website to maintain certain functionalities.
+                </li>
+
+                <li>
+                    <strong>Country:</strong>
+                    Quebec, Canada.
+                </li>
+
+                <li>
+                    <strong>Device:</strong>
+                    Any device that can access the Service, including
+                    computers, smartphones, and tablets.
+                </li>
+
+                <li>
+                    <strong>Personal Data:</strong>
+                    Information relating to an identified or identifiable
+                    individual.
+                </li>
+
+                <li>
+                    <strong>Service:</strong>
+                    The Call-Ups Fantasy website and its associated
+                    functionalities.
+                </li>
+
+                <li>
+                    <strong>Service Provider:</strong>
+                    An external service used to support the functionality
+                    of the application.
+                </li>
+
+                <li>
+                    <strong>Usage Data:</strong>
+                    Technical information generated through the use
+                    or operation of the Service.
+                </li>
+
+                <li>
+                    <strong>User:</strong>
+                    Any individual accessing or using the Service.
+                </li>
+
+                <li>
+                    <strong>Website:</strong>
+                    The Call-Ups Fantasy web application.
+                </li>
+
+                <li>
+                    <strong>You:</strong>
+                    The individual accessing or using the Service.
+                </li>
+
             </ul>
 
         </section>
 
-        <section>
 
-            <h2>3. How We Use Your Information</h2>
+        <!-- Section 2 -->
 
-            <p>We use this information to:</p>
+        <section id="collecting-and-using-your-personal-information">
+
+            <h2>2. Collecting and Using Your Personal Information</h2>
+
+            <h3 id="types-of-data-collected">
+                2.1 Types of Data Collected
+            </h3>
+
+            <h4>2.1.1 Personal Data</h4>
+
+            <p>
+                When You create an account or use certain features of
+                Call-Ups Fantasy, We may collect information necessary
+                to provide the Service.
+            </p>
+
+            <p>This information may include:</p>
 
             <ul>
-                <li>Create and manage user accounts.</li>
-                <li>Authenticate users.</li>
-                <li>Create and manage fantasy football leagues.</li>
-                <li>Store and display fantasy teams.</li>
-                <li>Provide football player search functionality.</li>
-                <li>Maintain user sessions.</li>
+
+                <li>Email address.</li>
+
+                <li>Username.</li>
+
+                <li>Password stored in hashed form.</li>
+
+                <li>Fantasy league names.</li>
+
+                <li>Fantasy team names.</li>
+
+                <li>Team customization preferences.</li>
+
+                <li>Player selections and shortlists.</li>
+
+                <li>Fantasy league and team management information.</li>
+
             </ul>
 
+            <p>
+                This information is used to provide account management
+                and fantasy football functionalities.
+            </p>
+
+
+            <h4>2.1.2 Usage Data</h4>
+
+            <p>
+                Technical information may be generated when You access
+                the Service.
+            </p>
+
+            <p>This information may include:</p>
+
+            <ul>
+
+                <li>IP address.</li>
+
+                <li>Browser information.</li>
+
+                <li>Requested pages and resources.</li>
+
+                <li>Date and time of requests.</li>
+
+                <li>Application errors and diagnostic information.</li>
+
+            </ul>
+
+            <p>
+                Technical information may be used for debugging,
+                troubleshooting, security, and maintaining the Service.
+            </p>
+
+
+            <h4>2.1.3 Tracking Technologies and Cookies</h4>
+
+            <p>
+                Call-Ups Fantasy uses cookies and session information
+                to support essential website functionalities.
+            </p>
+
+            <ul>
+
+                <li>
+                    <strong>Authentication Cookies:</strong>
+                    Used to maintain authenticated user sessions.
+                </li>
+
+                <li>
+                    <strong>Session Cookies:</strong>
+                    Used to maintain information necessary for the
+                    operation of the application.
+                </li>
+
+                <li>
+                    <strong>Security Mechanisms:</strong>
+                    Used to help protect forms and authenticated
+                    requests against unauthorized actions.
+                </li>
+
+            </ul>
+
+            <p>
+                You may disable cookies through Your browser settings.
+                However, some features, including account authentication,
+                may not function correctly without cookies.
+            </p>
+
+
+            <h3 id="use-of-your-personal-data">
+                2.2 Use of Your Personal Data
+            </h3>
+
+            <p>We may use Your Personal Data for the following purposes:</p>
+
+            <ul>
+
+                <li>Creating and managing user accounts.</li>
+
+                <li>Authenticating Users.</li>
+
+                <li>Managing fantasy football leagues.</li>
+
+                <li>Managing and customizing fantasy teams.</li>
+
+                <li>Saving player selections and game preferences.</li>
+
+                <li>Providing available fantasy football functionalities.</li>
+
+                <li>Maintaining application security.</li>
+
+                <li>Identifying and resolving technical problems.</li>
+
+                <li>Responding to user requests and concerns.</li>
+
+                <li>Improving the functionality of the Service.</li>
+
+            </ul>
+
+            <p>
+                Personal information is collected for the operation
+                of the academic application.
+            </p>
+
+
+            <h3 id="retention-of-your-personal-data">
+                2.3 Retention of Your Personal Data
+            </h3>
+
+            <p>
+                Personal Data may be retained for as long as necessary
+                to provide the Service and maintain user accounts
+                and fantasy football information.
+            </p>
+
+            <p>
+                As Call-Ups Fantasy is an academic project, stored
+                information may be modified or removed during
+                development, testing, maintenance, or after the
+                completion of the project.
+            </p>
+
+            <p>
+                The Service does not currently provide an automated
+                data retention or account deletion system.
+            </p>
+
+            <p>
+                Users may contact the project developers to request
+                information concerning their stored Personal Data.
+            </p>
+
+
+            <h3 id="transfer-of-your-personal-data">
+                2.4 Transfer of Your Personal Data
+            </h3>
+
+            <p>
+                Information associated with Your account and fantasy
+                football activities is stored using the application's
+                data storage system.
+            </p>
+
+            <p>
+                External services used by the application may process
+                technical information in locations outside Quebec
+                or Canada.
+            </p>
+
+            <p>
+                Such processing is subject to the applicable privacy
+                policies of those external service providers.
+            </p>
+
+
+            <h3 id="delete-your-personal-data">
+                2.5 Delete Your Personal Data
+            </h3>
+
+            <p>
+                Subject to applicable law, You may request access to,
+                correction of, or deletion of Your Personal Data.
+            </p>
+
+            <p>
+                The application does not currently provide an automated
+                account deletion or personal data export feature.
+            </p>
+
+            <p>
+                Requests concerning Personal Data may be submitted
+                using the contact information provided at the end
+                of this Privacy Policy.
+            </p>
+
+
+            <h3 id="disclosure-of-your-personal-data">
+                2.6 Disclosure of Your Personal Data
+            </h3>
+
+            <p>
+                Personal information may be accessed or disclosed
+                when necessary to:
+            </p>
+
+            <ul>
+
+                <li>Operate and maintain the Service.</li>
+
+                <li>Investigate technical or security issues.</li>
+
+                <li>Respond to authorized user requests.</li>
+
+                <li>Prevent unauthorized or harmful activities.</li>
+
+                <li>Comply with applicable legal obligations.</li>
+
+            </ul>
+
+            <p>
+                Certain information, such as usernames, fantasy
+                team names, and league information, may be visible
+                to other Users where required by the application's
+                functionalities.
+            </p>
+
+
+            <h3 id="security-of-your-personal-data">
+                2.7 Security of Your Personal Data
+            </h3>
+
+            <p>
+                The security of Your Personal Data is important to Us.
+            </p>
+
+            <p>
+                Call-Ups Fantasy uses security mechanisms designed
+                to protect user information, including:
+            </p>
+
+            <ul>
+
+                <li>Password hashing.</li>
+
+                <li>User authentication.</li>
+
+                <li>Protected application routes.</li>
+
+                <li>Server-side input validation.</li>
+
+                <li>Session management.</li>
+
+                <li>Protection against cross-site request forgery.</li>
+
+                <li>Environment variables for sensitive configuration.</li>
+
+            </ul>
+
+            <p>
+                However, no method of electronic storage or transmission
+                over the Internet is completely secure.
+            </p>
+
+            <p>
+                We cannot guarantee the absolute security of Personal Data.
+            </p>
+
         </section>
 
-        <section>
 
-            <h2>4. Data Storage and Security</h2>
+        <!-- Section 3 -->
+
+        <section id="third-party-services">
+
+            <h2>3. Third-Party Services</h2>
 
             <p>
-                Account, league, and team information is stored in
-                a database managed using SQLAlchemy.
+                Call-Ups Fantasy uses external services to support
+                certain features of the application.
+            </p>
+
+
+            <h3>3.1 API-Football</h3>
+
+            <p>
+                API-Football is used to retrieve football-related
+                information, including player information, statistics,
+                clubs, and football leagues.
             </p>
 
             <p>
-                Passwords are hashed using bcrypt rather than stored
-                as plain text.
+                Football search requests may be processed by this
+                external service.
             </p>
 
             <p>
-                The application uses authentication, access controls,
-                and CSRF protection to help protect user information.
-                However, no system can guarantee complete security.
+                Privacy Policy:
+
+                <a href="https://www.api-football.com/privacy"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    API-Football Privacy Policy
+                </a>
             </p>
 
-        </section>
 
-        <section>
-
-            <h2>5. Cookies and Sessions</h2>
+            <h3>3.2 Google Fonts</h3>
 
             <p>
-                Call-Ups Fantasy uses session cookies to maintain
-                user authentication and store session information.
-            </p>
-
-            <p>
-                These cookies support essential application
-                functionality, including account access and league
-                configuration.
-            </p>
-
-        </section>
-
-        <section>
-
-            <h2>6. Third-Party Services</h2>
-
-            <p>
-                Our application uses API-Football to retrieve
-                football player information.
+                Google Fonts is used to provide typography and improve
+                the visual appearance of the website.
             </p>
 
             <p>
-                Player search terms and player identifiers may be
-                sent to this external service to retrieve results.
-                The player search functionality does not include
-                account passwords or email addresses in these requests.
+                When external fonts are loaded, technical information
+                such as Your IP address may be transmitted to Google.
             </p>
 
             <p>
-                Retrieved player information and search terms may
-                also be cached locally to reduce repeated API requests.
+                Privacy Policy:
+
+                <a href="https://policies.google.com/privacy"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Google Privacy Policy
+                </a>
             </p>
 
             <p>
-                 Some pages use external fonts and images.
-                 Loading these resources may share technical information,
-                 such as your IP address, with third-party providers.
-             </p>
-
-        </section>
-
-        <section>
-
-            <h2>7. Data Retention and User Controls</h2>
-
-            <p>
-                Account, league, and team information is retained
-                in the application database.
-            </p>
-
-            <p>
-                Users can currently update their fantasy team names.
-                Automated account deletion and data export features
-                are not currently available.
+                External services are governed by their respective
+                privacy policies and terms of service.
             </p>
 
         </section>
 
-        <section>
+
+        <!-- Section 4 -->
+
+        <section id="canadian-privacy-rights">
+
+            <h2>4. Canadian Privacy Rights</h2>
+
+            <p>
+                Depending on the circumstances and applicable law,
+                the handling of Personal Data may be subject to
+                Canadian and Quebec privacy legislation.
+            </p>
+
+
+            <h3>4.1 Accountability</h3>
+
+            <p>
+                Questions concerning the handling of Personal Data
+                may be directed to the Call-Ups Fantasy project
+                developers.
+            </p>
+
+
+            <h3>4.2 Consent</h3>
+
+            <p>
+                Personal information is collected and used for the
+                purposes described in this Privacy Policy.
+            </p>
+
+            <p>
+                Where required by applicable law, consent will be
+                obtained before collecting or using Personal Data.
+            </p>
+
+
+            <h3>4.3 Limits on Collection and Retention</h3>
+
+            <p>
+                The application is intended to collect information
+                necessary for account management, fantasy football
+                activities, and the operation of the Service.
+            </p>
+
+
+            <h3>4.4 Processing Outside Canada</h3>
+
+            <p>
+                External service providers may process technical
+                information outside Canada.
+            </p>
+
+            <p>
+                Information processed outside Canada may be subject
+                to the laws of the jurisdiction in which it is processed.
+            </p>
+
+
+            <h3>4.5 Accuracy and Safeguards</h3>
+
+            <p>
+                Users are encouraged to provide accurate information
+                when creating and managing their accounts.
+            </p>
+
+            <p>
+                Security safeguards are used to help protect
+                information stored by the application.
+            </p>
+
+
+            <h3>4.6 Access and Correction</h3>
+
+            <p>
+                Subject to applicable law, Users may request access
+                to their Personal Data and request corrections
+                where information is inaccurate or incomplete.
+            </p>
+
+
+            <h3>4.7 Questions and Complaints</h3>
+
+            <p>
+                Users may contact the project developers regarding
+                privacy questions or concerns.
+            </p>
+
+            <p>
+                Information about Canadian privacy rights is available
+                from the Office of the Privacy Commissioner of Canada:
+            </p>
+
+            <p>
+                <a href="https://www.priv.gc.ca"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Office of the Privacy Commissioner of Canada
+                </a>
+            </p>
+
+
+            <h3>4.8 Residents of Quebec</h3>
+
+            <p>
+                Residents of Quebec may have additional privacy
+                rights under applicable Quebec legislation,
+                including the Act respecting the protection of
+                personal information in the private sector.
+            </p>
+
+            <p>These rights may include:</p>
+
+            <ul>
+
+                <li>Accessing Personal Data.</li>
+
+                <li>Requesting corrections to inaccurate information.</li>
+
+                <li>Withdrawing consent where applicable.</li>
+
+                <li>Requesting deletion or other remedies where permitted by law.</li>
+
+                <li>Submitting privacy-related complaints.</li>
+
+            </ul>
+
+            <p>
+                Additional information is available from the
+                Commission d'accès à l'information du Québec:
+            </p>
+
+            <p>
+                <a href="https://www.cai.gouv.qc.ca"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Commission d'accès à l'information du Québec
+                </a>
+            </p>
+
+        </section>
+
+
+        <!-- Section 5 -->
+
+        <section id="do-not-track">
+
+            <h2>5. Do Not Track Policy</h2>
+
+            <p>
+                Call-Ups Fantasy does not currently provide a
+                dedicated mechanism for responding to browser
+                Do Not Track signals.
+            </p>
+
+            <p>
+                Users may manage cookies and other browser privacy
+                preferences through their browser settings.
+            </p>
+
+            <p>
+                Third-party services may have their own tracking
+                technologies and privacy practices.
+            </p>
+
+        </section>
+
+
+        <!-- Section 6 -->
+
+        <section id="children-privacy">
+
+            <h2>6. Children's and Minors' Privacy</h2>
+
+            <p>
+                Call-Ups Fantasy is an academic application and
+                is not specifically designed for children.
+            </p>
+
+            <p>
+                Users must comply with applicable age and consent
+                requirements when providing Personal Data.
+            </p>
+
+            <p>
+                Parents or legal guardians who believe that a
+                child has provided Personal Data without appropriate
+                authorization may contact the project developers.
+            </p>
+
+        </section>
+
+
+        <!-- Section 7 -->
+
+        <section id="external-links">
+
+            <h2>7. Links to Other Websites</h2>
+
+            <p>
+                The Service may contain links to external websites
+                that are not operated by Call-Ups Fantasy.
+            </p>
+
+            <p>
+                If You access a third-party website, You are
+                encouraged to review its privacy policy and
+                terms of service.
+            </p>
+
+            <p>
+                Call-Ups Fantasy does not control the content,
+                security, or privacy practices of external websites.
+            </p>
+
+        </section>
+
+
+        <!-- Section 8 -->
+
+        <section id="changes">
 
             <h2>8. Changes to This Privacy Policy</h2>
 
             <p>
-                This Privacy Policy may be updated as new
-                functionalities are added to Call-Ups Fantasy.
+                We may update this Privacy Policy as the application
+                develops or its functionalities change.
+            </p>
+
+            <p>
+                Updated versions will be published on this page
+                with a revised "Last updated" date.
+            </p>
+
+            <p>
+                Users are encouraged to review this Privacy Policy
+                periodically.
             </p>
 
         </section>
 
-        <section>
 
-            <h2>9. Contact</h2>
+        <!-- Section 9 -->
+
+        <section id="contact">
+
+            <h2>9. Contact Us</h2>
 
             <p>
-                Call-Ups Fantasy is an academic software project
-                developed for SOEN 287 at Concordia University.
+                If You have questions, concerns, or requests
+                regarding this Privacy Policy, You may contact Us:
             </p>
 
+            <ul>
+
+                <li>
+                    <strong>Project:</strong>
+                    Call-Ups Fantasy
+                </li>
+
+                <li>
+                    <strong>Institution:</strong>
+                    Concordia University
+                </li>
+
+                <li>
+                    <strong>Course:</strong>
+                    SOEN 287 — Web Programming
+                </li>
+
+                <li>
+                    <strong>Email:</strong>
+
+                    <a href="mailto:joaquimpet8@gmail.com">
+                        joaquimpet8@gmail.com
+                    </a>
+                </li>
+
+            </ul>
+
             <p>
-                A dedicated privacy contact has not yet been established.
+                For additional information about the conditions
+                governing the use of the application, please review
+                our
+
+                <a href="{{ url_for('terms_of_service') }}">
+                    Terms of Service
+                </a>.
             </p>
 
         </section>
 
     </main>
 
+
+    <!-- Footer -->
+
     <footer>
 
-        <p>&copy; 2026 Call-Ups Fantasy</p>
+        <p>
+            &copy; 2026 Call-Ups Fantasy. All rights reserved.
+        </p>
+
+        <div class="legal-footer-links">
+
+            <a href="{{ url_for('index') }}">
+                Home
+            </a>
+
+            <a href="{{ url_for('privacy_policy') }}">
+                Privacy Policy
+            </a>
+
+            <a href="{{ url_for('terms_of_service') }}">
+                Terms of Service
+            </a>
+
+        </div>
 
     </footer>
 

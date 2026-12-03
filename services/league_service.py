@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import secrets
+import re
 
 from flask import request, session
 from sqlalchemy.orm.attributes import flag_modified
@@ -149,9 +150,15 @@ def sync_teams_chosen_leagues(
     synced = []
     for tm in (teams or []):
         if not isinstance(tm, dict):
-            continue
+          continue
+
         updated_tm = dict(tm)
         tid = str(updated_tm.get("id") or "")
+
+        # Set the default logo color for existing user teams
+        if tid == "user":
+            updated_tm.setdefault("logo_color", "#2997ff")
+
         updated_tm["eligible_league_ids"] = list(league_ids)
         updated_tm["eligible_leagues"] = [dict(lg) for lg in norm_leagues]
 
@@ -187,9 +194,10 @@ def build_league_teams(
 
     teams = [
         {
-            "id": "user",
-            "name": user_team_name,
-            "is_user": True,
+           "id": "user",
+           "name": user_team_name,
+           "logo_color": "#2997ff",
+           "is_user": True,
             "manager": f"@{creator_username}",
             "slot": 1,
             "eligible_league_ids": list(league_ids),
@@ -1429,53 +1437,8 @@ def recruit_player_to_user_team(league_code: str, user, raw_player: dict) -> tup
         "team_summary": updated_summary,
     }, None
 
+def update_team_customization(league_code, user, new_name, new_color):
 
-def migrate_all_stored_leagues_contracts() -> int:
-    """Upgrade all existing leagues in SQLite and `leagues.json` to specification-based contract values."""
-    migrated_count = 0
-    all_leagues = load_leagues()
-    json_changed = False
-
-    for code, entry in list(all_leagues.items()):
-        if not isinstance(entry, dict):
-            continue
-        ds = entry.get("draft_state")
-        if isinstance(ds, dict) and ds.get("contract_valuation_version") != CONTRACT_VALUATION_VERSION:
-            chosen = normalize_chosen_leagues(entry.get("leagues") or ds.get("chosen_leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
-            bot_count = int(entry.get("bot_count") or 7)
-            team_budget = normalize_team_budget(entry.get("team_budget"))
-            if upgrade_draft_state_contracts(ds, chosen, total_teams=bot_count + 1):
-                rosters_map = ds.get("rosters") if isinstance(ds.get("rosters"), dict) else None
-                if isinstance(entry.get("teams"), list):
-                    entry["teams"] = sync_teams_chosen_leagues(entry["teams"], chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
-                if isinstance(ds.get("round_1_order"), list):
-                    ds["round_1_order"] = sync_teams_chosen_leagues(ds["round_1_order"], chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
-                json_changed = True
-                migrated_count += 1
-
-    db_changed = False
-    for dbl in League.query.all():
-        ds = copy.deepcopy(dbl.draft_state) if isinstance(dbl.draft_state, dict) else None
-        if isinstance(ds, dict) and ds.get("contract_valuation_version") != CONTRACT_VALUATION_VERSION:
-            chosen = normalize_chosen_leagues(dbl.football_leagues or ds.get("chosen_leagues") or FALLBACK_FIRST_DIVISION_LEAGUES[:1])
-            bot_count = int(dbl.number_of_bots or 7)
-            team_budget = normalize_team_budget(dbl.team_budget)
-            if upgrade_draft_state_contracts(ds, chosen, total_teams=bot_count + 1):
-                rosters_map = ds.get("rosters") if isinstance(ds.get("rosters"), dict) else None
-                dbl.draft_state = copy.deepcopy(ds)
-                flag_modified(dbl, "draft_state")
-                if isinstance(dbl.teams, list):
-                    dbl.teams = sync_teams_chosen_leagues(dbl.teams, chosen, team_budget=team_budget, rosters=rosters_map, draft_state=ds)
-                    flag_modified(dbl, "teams")
-                db_changed = True
-                if str(dbl.code) in all_leagues and isinstance(all_leagues[str(dbl.code)], dict):
-                    all_leagues[str(dbl.code)]["draft_state"] = copy.deepcopy(ds)
-                    if isinstance(dbl.teams, list):
-                        all_leagues[str(dbl.code)]["teams"] = copy.deepcopy(dbl.teams)
-                    json_changed = True
-
-    if db_changed:
-        db.session.commit()
-    if json_changed:
-        save_leagues(all_leagues)
-    return migrated_count
+    # Validate customization values
+    new_name = new_name.strip()
+    new_color = new_color.strip().lower()

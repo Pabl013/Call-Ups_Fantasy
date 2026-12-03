@@ -136,50 +136,56 @@
     </main>
 
     <!-- Footer identical to Landing Page -->
-    <footer class="footer">
-        <div class="container container-sm">
-            <div class="footer-grid">
-                <div class="footer-col">
-                    <h4>Account</h4>
-                    <ul>
-                        <li><a href="#">Manage ID</a></li>
-                        <li><a href="#">Billing</a></li>
-                    </ul>
-                </div>
-                <div class="footer-col">
-                    <h4>About</h4>
-                    <ul>
-                        <li><a href="#">Newsroom</a></li>
-                        <li><a href="#">Careers</a></li>
-                        <li><a href="#" class="privacy-link"> Privacy Policy</a></li>
-                    </ul>
-                </div>
+   <footer class="footer">
+    <div class="container container-sm">
+
+        <div class="footer-grid">
+
+            <div class="footer-col">
+                <h4>Account</h4>
+                <ul>
+                    <li><a href="#">Manage ID</a></li>
+                    <li><a href="#">Billing</a></li>
+                </ul>
             </div>
-            
-           <div class="footer-bottom">
 
-    <p>Copyright &copy; 2026 Call-Ups Fantasy. All rights reserved.</p>
-
-    <div class="footer-legal-links">
-
-        <a href="#" class="privacy-link">
-            Privacy Policy
-        </a>
-
-        <span class="divider"></span>
-
-        <a href="#">Terms of Use</a>
-
-        <span class="divider"></span>
-
-        <a href="#">Legal</a>
-
-    </div>
-
-</div>
+            <div class="footer-col">
+                <h4>About</h4>
+                <ul>
+                    <li><a href="#">Newsroom</a></li>
+                    <li><a href="#">Careers</a></li>
+                    <li>
+                        <a href="{{ url_for('privacy_policy') }}">
+                            Privacy Policy
+                        </a>
+                    </li>
+                </ul>
+            </div>
 
         </div>
-    </footer>
+
+        <div class="footer-bottom">
+
+            <p>Copyright &copy; 2026 Call-Ups Fantasy. All rights reserved.</p>
+
+            <div class="footer-legal-links">
+
+                <a href="{{ url_for('privacy_policy') }}">
+                    Privacy Policy
+                </a>
+
+                <span class="divider"></span>
+
+                <a href="{{ url_for('terms_of_service') }}">
+                    Terms of Service
+                </a>
+
+            </div>
+
+        </div>
+
+    </div>
+</footer>
 
     <!-- Submit Function & Client-Side Validation Script -->
     <script src="{{ url_for('static', filename='js/signup.js') }}"></script>
